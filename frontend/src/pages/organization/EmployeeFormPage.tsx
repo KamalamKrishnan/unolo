@@ -10,6 +10,7 @@ import {
   Badge,
   Button,
   Card,
+  Checkbox,
   ConfirmDialog,
   DatePicker,
   ErrorState,
@@ -34,16 +35,14 @@ type FormOut = z.output<typeof employeeInputSchema>;
 const SECTIONS = [
   { key: 'basic', label: 'Basic Details', icon: UserRound, fields: ['firstName', 'lastName', 'countryCode', 'phone', 'email', 'reportingManagerId', 'internalId'] },
   { key: 'additional', label: 'Additional Details', icon: Info, fields: ['teamId', 'designationId', 'joiningDate'] },
+  { key: 'leave', label: 'Leave & Holidays', icon: CalendarCheck, fields: ['leavePolicyId', 'holidayPlanId'] },
+  { key: 'custom', label: 'Custom Fields', icon: ListPlus, fields: ['customFields'] },
   { key: 'access', label: 'Login & Access', icon: KeyRound, fields: ['loginAccess'] },
 ] as const;
 type SectionKey = (typeof SECTIONS)[number]['key'];
 
 /** Sections from the reference that need modules not built yet. Shown, but not clickable. */
-const LATER = [
-  { label: 'Work Location', icon: MapPin, needs: 'Sites (Clients & Sites module)' },
-  { label: 'Leave & Holidays', icon: CalendarCheck, needs: 'leave policies and holiday plans (Settings)' },
-  { label: 'Custom Fields', icon: ListPlus, needs: 'custom fields (Settings)' },
-];
+const LATER = [{ label: 'Work Location', icon: MapPin, needs: 'Sites (Clients & Sites module)' }];
 
 const FIELD_NAMES = SECTIONS.flatMap((s) => s.fields as readonly string[]);
 
@@ -60,6 +59,9 @@ const emptyValues = (managerId = ''): FormIn => ({
   joiningDate: null,
   active: true,
   loginAccess: false,
+  leavePolicyId: null,
+  holidayPlanId: null,
+  customFields: {},
 });
 
 const fromDTO = (e: EmployeeDTO): FormIn => ({
@@ -75,6 +77,9 @@ const fromDTO = (e: EmployeeDTO): FormIn => ({
   joiningDate: e.joiningDate,
   active: e.active,
   loginAccess: e.loginAccess,
+  leavePolicyId: e.leavePolicy?.id ?? null,
+  holidayPlanId: e.holidayPlan?.id ?? null,
+  customFields: e.customFields ?? {},
 });
 
 const NONE = '__none__';
@@ -122,6 +127,7 @@ export default function EmployeeFormPage() {
   const sectionErrors = useMemo(() => {
     const out = new Set<SectionKey>();
     for (const s of SECTIONS) if (s.fields.some((f) => errors[f as keyof FormIn])) out.add(s.key);
+    if (errors.customFields && Object.keys(errors.customFields).length) out.add('custom');
     return out;
   }, [errors]);
 
@@ -136,7 +142,8 @@ export default function EmployeeFormPage() {
         if (res.inviteUrl) setInvites([{ name: res.employee.name, url: res.inviteUrl }]);
         else navigate('/organization/employees');
       } catch (e) {
-        setFormError(applyApiErrors(e, setError, FIELD_NAMES));
+        const cfKeys = (options.data?.customFields ?? []).map((f) => `customFields.${f.id}`);
+        setFormError(applyApiErrors(e, setError, [...FIELD_NAMES, ...cfKeys]));
         const firstBad = SECTIONS.find((s) => s.fields.some((f) => form.getFieldState(f as keyof FormIn).error));
         if (firstBad) setSection(firstBad.key);
       }
@@ -314,6 +321,91 @@ export default function EmployeeFormPage() {
                     )}
                   />
                 </div>
+              </>
+            )}
+
+            {section === 'leave' && (
+              <>
+                <h2 className="text-base font-medium">Leave & Holidays</h2>
+                <p className="mb-5 text-xs text-ink-muted">Which leave allowances and holidays apply to this employee. Manage them in Settings → Leaves & Holidays.</p>
+                <div className="grid grid-cols-1 gap-x-4 gap-y-4 md:grid-cols-2">
+                  <Controller
+                    control={control}
+                    name="leavePolicyId"
+                    render={({ field }) => (
+                      <Select label="Leave policy" value={field.value ?? NONE} onValueChange={(v) => field.onChange(v === NONE ? null : v)} options={withNone(options.data?.leavePolicies, 'No leave policy')} error={errors.leavePolicyId?.message} disabled={readOnly} />
+                    )}
+                  />
+                  <Controller
+                    control={control}
+                    name="holidayPlanId"
+                    render={({ field }) => (
+                      <Select label="Holiday plan" value={field.value ?? NONE} onValueChange={(v) => field.onChange(v === NONE ? null : v)} options={withNone(options.data?.holidayPlans, 'No holiday plan')} error={errors.holidayPlanId?.message} disabled={readOnly} />
+                    )}
+                  />
+                </div>
+              </>
+            )}
+
+            {section === 'custom' && (
+              <>
+                <h2 className="text-base font-medium">Custom Fields</h2>
+                <p className="mb-5 text-xs text-ink-muted">Extra details your company collects. Manage them in Settings → Custom Fields.</p>
+                {(options.data?.customFields ?? []).length === 0 ? (
+                  <p className="rounded-lg border border-dashed border-line-input px-4 py-6 text-center text-sm text-ink-muted">No custom fields are set up yet.</p>
+                ) : (
+                  <div className="grid grid-cols-1 gap-x-4 gap-y-4 md:grid-cols-2">
+                    {(options.data?.customFields ?? []).map((f) => {
+                      const name = `customFields.${f.id}` as const;
+                      const err = (errors.customFields as Record<string, { message?: string }> | undefined)?.[f.id]?.message;
+                      if (f.type === 'text') return <TextField key={f.id} label={f.name} required={f.required} maxLength={500} error={err} {...register(name, { setValueAs: (v) => (v === '' ? null : v) })} />;
+                      if (f.type === 'number')
+                        return <TextField key={f.id} label={f.name} required={f.required} inputMode="decimal" error={err} {...register(name, { setValueAs: (v) => (v === '' || v === null ? null : Number(v)) })} />;
+                      return (
+                        <Controller
+                          key={f.id}
+                          control={control}
+                          name={name}
+                          render={({ field }) => {
+                            if (f.type === 'checkbox')
+                              return (
+                                <div className="flex flex-col gap-1 pt-7">
+                                  <Checkbox label={f.name + (f.required ? ' *' : '')} checked={field.value === true} onChange={(e) => field.onChange(e.target.checked)} disabled={readOnly} />
+                                  {err && (
+                                    <p role="alert" className="text-xs text-danger-ink">
+                                      {err}
+                                    </p>
+                                  )}
+                                </div>
+                              );
+                            if (f.type === 'date')
+                              return (
+                                <DatePicker
+                                  label={f.name}
+                                  required={f.required}
+                                  value={typeof field.value === 'string' ? new Date(`${field.value}T00:00:00`) : undefined}
+                                  onChange={(d) => field.onChange(d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : null)}
+                                  error={err}
+                                  disabled={readOnly}
+                                />
+                              );
+                            return (
+                              <Select
+                                label={f.name}
+                                required={f.required}
+                                value={typeof field.value === 'string' ? field.value : NONE}
+                                onValueChange={(v) => field.onChange(v === NONE ? null : v)}
+                                options={[{ value: NONE, label: '—' }, ...f.options.map((o) => ({ value: o, label: o }))]}
+                                error={err}
+                                disabled={readOnly}
+                              />
+                            );
+                          }}
+                        />
+                      );
+                    })}
+                  </div>
+                )}
               </>
             )}
 

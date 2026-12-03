@@ -8,6 +8,7 @@ import { getDummyHash, hashPassword, randomToken, sha256, verifyPassword } from 
 import { AppError, badRequest, notConfigured, unauthorized } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
 import { audit, type ClientInfo } from './audit.js';
+import { logoUrlFor } from './settings/account.service.js';
 
 export type { ClientInfo };
 
@@ -28,7 +29,8 @@ export interface IssuedTokens {
   refreshExpiresAt: Date;
 }
 
-const userWithRelations = { role: true, company: true } satisfies Prisma.UserInclude;
+/** Company without the logo bytes: this runs on every request. */
+const userWithRelations = { role: true, company: { omit: { logo: true } } } satisfies Prisma.UserInclude;
 type UserWithRelations = Prisma.UserGetPayload<{ include: typeof userWithRelations }>;
 
 export function toSessionDTO(u: UserWithRelations): SessionDTO {
@@ -49,6 +51,8 @@ export function toSessionDTO(u: UserWithRelations): SessionDTO {
       enabledModules: u.company.enabledModules as ModuleKey[],
       timezone: u.company.timezone,
       currency: u.company.currency,
+      displayInCompanyTz: u.company.displayInCompanyTz,
+      logoUrl: logoUrlFor(u.company),
     },
   };
 }

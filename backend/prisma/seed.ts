@@ -108,6 +108,87 @@ async function main() {
     await prisma.employee.upsert({ where: { userCode }, update: { ...data, deletedAt: null }, create: { ...data, userCode } });
   }
 
+  /* ---------- Settings (fictional) ---------- */
+  const cid = company.id;
+  const fields: [string, string, string[], boolean][] = [
+    ['Blood Group', 'dropdown', ['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'], false],
+    ['Emergency Contact', 'text', [], false],
+    ['Vehicle Number', 'text', [], false],
+  ];
+  for (const [i, [name, type, options, required]] of fields.entries())
+    await prisma.customField.upsert({ where: { companyId_entity_name: { companyId: cid, entity: 'employee', name } }, update: {}, create: { companyId: cid, entity: 'employee', name, type, options, required, sequence: i + 1 } });
+  for (const name of ['Warehouse', 'Retail Store', 'Distributor', 'Office'])
+    await prisma.siteType.upsert({ where: { companyId_name: { companyId: cid, name } }, update: {}, create: { companyId: cid, name } });
+  const cats: [string, number | null, number | null, boolean, boolean][] = [
+    ['Travel', 2000, 15000, true, false],
+    ['Food', 500, 6000, false, false],
+    ['Lodging', 3000, 20000, true, true],
+    ['Mobile Recharge', 500, 500, false, true],
+  ];
+  for (const [name, perClaimLimit, monthlyLimit, enableForAdvances, receiptRequired] of cats)
+    await prisma.expenseCategory.upsert({ where: { companyId_name: { companyId: cid, name } }, update: {}, create: { companyId: cid, name, perClaimLimit, monthlyLimit, enableForAdvances, receiptRequired } });
+
+  const leaveTypes: Record<string, string> = {};
+  for (const [name, category] of [['Casual Leave', 'regular'], ['Sick Leave', 'regular'], ['Earned Leave', 'auto_earned'], ['Compensatory Off', 'comp_off']] as const) {
+    const t = await prisma.leaveType.upsert({ where: { companyId_name: { companyId: cid, name } }, update: {}, create: { companyId: cid, name, category } });
+    leaveTypes[name] = t.id;
+  }
+  let policy = await prisma.leavePolicy.findFirst({ where: { companyId: cid, name: 'Standard Leave Policy' } });
+  if (!policy) {
+    policy = await prisma.leavePolicy.create({ data: { companyId: cid, name: 'Standard Leave Policy', cycleStartMonth: 1, approvalFlow: 'manager' } });
+    await prisma.leavePolicyRule.createMany({
+      data: [
+        { policyId: policy.id, leaveTypeId: leaveTypes['Casual Leave']!, daysPerYear: 12, carryForwardMax: 0 },
+        { policyId: policy.id, leaveTypeId: leaveTypes['Sick Leave']!, daysPerYear: 8, carryForwardMax: 0 },
+        { policyId: policy.id, leaveTypeId: leaveTypes['Earned Leave']!, daysPerYear: 15, carryForwardMax: 10, allowHalfDay: false },
+      ],
+    });
+  }
+  const holidayIds: string[] = [];
+  for (const [name, date, optional] of [
+    ["New Year's Day", '2026-01-01', true],
+    ['Republic Day', '2026-01-26', false],
+    ['Holi', '2026-03-04', false],
+    ['Independence Day', '2026-08-15', false],
+    ['Gandhi Jayanti', '2026-10-02', false],
+    ['Diwali', '2026-11-08', false],
+    ['Christmas', '2026-12-25', false],
+  ] as const) {
+    const d = new Date(`${date}T00:00:00Z`);
+    const h = await prisma.holiday.upsert({ where: { companyId_date_name: { companyId: cid, date: d, name } }, update: {}, create: { companyId: cid, name, date: d, optional } });
+    holidayIds.push(h.id);
+  }
+  let plan = await prisma.holidayPlan.findFirst({ where: { companyId: cid, name: 'India Holidays 2026' } });
+  if (!plan) {
+    plan = await prisma.holidayPlan.create({ data: { companyId: cid, name: 'India Holidays 2026' } });
+    await prisma.holidayPlanHoliday.createMany({ data: holidayIds.map((holidayId) => ({ planId: plan!.id, holidayId })) });
+  }
+  await prisma.employee.updateMany({ where: { companyId: cid, leavePolicyId: null }, data: { leavePolicyId: policy.id, holidayPlanId: plan.id } });
+
+  if (!(await prisma.taskTemplate.findFirst({ where: { companyId: cid, name: 'Store Visit' } })))
+    await prisma.taskTemplate.create({
+      data: {
+        companyId: cid,
+        name: 'Store Visit',
+        description: 'Standard retail store audit.',
+        teamIds: [],
+        createdById: meera,
+        updatedById: meera,
+        sections: [
+          {
+            id: 'secvisit01',
+            title: 'Visit details',
+            fields: [
+              { id: 'fldstore01', label: 'Store condition', type: 'dropdown', required: true, options: ['Good', 'Needs attention', 'Closed'] },
+              { id: 'fldstock01', label: 'Stock on shelf (units)', type: 'number', required: false, options: [] },
+              { id: 'fldphoto01', label: 'Shelf photo', type: 'image', required: true, options: [] },
+              { id: 'fldnotes01', label: 'Notes', type: 'text', required: false, options: [] },
+            ],
+          },
+        ],
+      },
+    });
+
   console.log(`Seeded "${COMPANY_NAME}": 6 teams, 4 designations, 24 employees, ${USERS.length} logins: ${USERS.map((u) => `${u.email} (${ROLE_LABELS[u.role]})`).join(', ')}`);
 }
 

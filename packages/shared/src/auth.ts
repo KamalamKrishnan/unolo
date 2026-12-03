@@ -53,6 +53,9 @@ export interface SessionDTO {
     enabledModules: ModuleKey[];
     timezone: string;
     currency: string;
+    displayInCompanyTz: boolean;
+    /** Company logo endpoint (with cache-busting version), or null. */
+    logoUrl: string | null;
   };
 }
 

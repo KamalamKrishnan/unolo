@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ACTIONS, MODULES, type Permission } from './permissions.js';
+import { customFieldValuesSchema, type CustomFieldDTO, type CustomFieldValues } from './settings.js';
 
 /* ------------------------------------------------------------------ */
 /* Common list query + response                                        */
@@ -77,6 +78,10 @@ export const employeeInputSchema = z.object({
   designationId: optionalId,
   joiningDate: z.iso.date('Use a valid date').nullable().optional(),
   active: z.boolean().default(true),
+  leavePolicyId: optionalId,
+  holidayPlanId: optionalId,
+  /** Values keyed by custom field id; checked against active definitions on the server. */
+  customFields: customFieldValuesSchema,
   /** Creates (or keeps) a panel login with the Marketing Person role. */
   loginAccess: z.boolean().default(false),
 });
@@ -117,6 +122,9 @@ export interface EmployeeDTO {
   team: Option | null;
   designation: Option | null;
   reportingManager: Option | null;
+  leavePolicy: Option | null;
+  holidayPlan: Option | null;
+  customFields: CustomFieldValues;
   loginAccess: boolean;
   /** Login exists but the person has never signed in. */
   invitePending: boolean;
@@ -248,4 +256,8 @@ export interface OrganizationOptions {
   designations: Option[];
   managers: Option[];
   roles: (Option & { key: string | null })[];
+  leavePolicies: Option[];
+  holidayPlans: Option[];
+  /** Active employee custom fields, in display order. */
+  customFields: CustomFieldDTO[];
 }

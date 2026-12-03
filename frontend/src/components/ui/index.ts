@@ -20,3 +20,5 @@ export * from './Pagination';
 export * from './PageHeader';
 export * from './DataTable';
 export * from './PhoneField';
+export * from './Combobox';
+export * from './OptionsEditor';

@@ -84,7 +84,8 @@ This development machine has 7.7 GB RAM with about 0.5 GB free during test runs.
 ## Stage 5–6: Modules (frontend + API)
 - [x] **Organization** (2026-12-03, branch `stage-5-organization`). Details below
 - [ ] Organization, second pass: employee CSV import (bulk upload), Org Hierarchy chart view for admins, Work Location / Leave & Holidays / Custom Fields sections of the employee form (need Sites, leave policies and custom fields)
-- [ ] Settings, first set (account, modules, custom fields, site types, expense categories, leaves & holidays, task templates, API keys)
+- [x] **Settings, first set** (2026-12-03, branch `stage-5-settings`). Details below
+- [ ] Settings, remaining: Attendance, Location Tracking, Odometer, Client Templates, Orders, Communication Rules, Compliance, Integrations (each needs its module first); SMS stays "not configured"
 - [ ] Attendance (overview, shifts, muster, regularisation, punches)
 - [ ] Dashboard (overview, live location, timeline, card view)
 - [ ] Leaves
@@ -132,6 +133,30 @@ This development machine has 7.7 GB RAM with about 0.5 GB free during test runs.
 - API: 16 integration tests (CRUD, validation, duplicates, invites → set password → sign in as Marketing Person, bulk actions, CSV, company isolation, permission denial, lockout protection, reporting loops, roles, designations, team cycles)
 - Frontend unit tests: permission-matrix rules and the API-error-to-form mapping
 - Browser (desktop): add employee with login → invite link → find → edit → delete; unsaved-changes guard; filter, sort and URL state across reload; bulk reset device; CSV download; custom role via the matrix; Admin role read-only; add admin with invite; in-use designation blocked; sub-team in the hierarchy
+
+### Settings: what was built
+- **Data model:** migration `settings`. Adds CustomField, SiteType, ExpenseCategory, LeaveType, LeavePolicy (+ rules), Holiday, HolidayPlan (+ links), TaskTemplate and ApiKey; Company gets logo, display timezone and enabled modules; Employee gets leave policy, holiday plan and custom-field values.
+- **Account:**
+  - Searchable timezone and currency pickers, with modern zone names that tolerate the legacy names in browsers' lists
+  - Display-timezone switch
+  - Logo upload (type, size and pixel checks on both sides; real image bytes verified on the server; shown in the sidebar)
+  - Change password
+- **Modules:** on/off per module, with Dashboard, Organization and Settings locked on. Turning one off hides it from navigation and blocks its API.
+- **Custom fields (employees):** add, edit, reorder, activate and require; type is locked after creation. They appear in the employee form's Custom Fields section and are validated on the server.
+- **Site types and expense categories:** expense categories have per-claim and monthly limits, a receipt-required flag, and inline toggles for Status and "Enable For Advances".
+- **Leaves & Holidays:** steps as on the reference (Leave Type → Leave Policy → Approval; Holiday → Holiday Plan), with per-type rules (days per year, carry-forward, half days). Policies and plans can be assigned in the employee form (its Leave & Holidays section is now live).
+- **Task templates:** list with an active toggle and duplicate, plus a form builder (field palette, sections, reorder, options editors, team visibility, unsaved-changes guard).
+- **API access tokens:** read-only keys scoped to modules, shown once, stored as a hash, revocable, with last-used tracking. They work as `Authorization: Bearer` across the API.
+
+### Settings: bugs found and fixed during verification
+- The timezone picker showed "Select" for Asia/Kolkata. Chromium's built-in list uses the legacy name Asia/Calcutta, and the API validated against Node's own list. Both sides now accept aliases.
+- A session cookie took precedence over an explicit `Authorization` header, so an API key was ignored in a signed-in browser. The header now wins, with a regression test.
+- The session lookup (every request) would have loaded the logo bytes; it now omits them.
+- An empty heading in the Holidays toolbar; field-type badges in the builder stacked their icon above the label.
+
+### Settings: verified
+- API: 10 integration tests (timezone and currency validation, logo bytes, size and pixels, module lock and blocking, custom-field rules and employee value validation, inactive values kept, site types, expense limits and toggles, leave rules and in-use protection, holiday-plan cascade, template validation, API-key read-only scope, revocation, header precedence, Marketing Person 403)
+- Browser (desktop, 10 tests): timezone change and restore, logo upload/remove and an oversized file rejected, module off hides nav and blocks the URL, custom field shown on the employee form, site-type validation, expense limits and toggle, leave type and policy, task template builder, API key shown once then revoked
 
 ## Stage 7: Functional verification
 ## Stage 8: Visual refinement

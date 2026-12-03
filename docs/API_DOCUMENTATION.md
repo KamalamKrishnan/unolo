@@ -171,3 +171,41 @@ Rules:
 ### `GET /organization/options`
 
 Returns `{ teams, designations, managers, roles }` for forms and filters. `managers` lists active admins only.
+
+## Settings
+
+Reads need `settings:view`; changes need `settings:edit`. Only the built-in Admin role has these by default. Marketing Persons and API keys get **403**.
+
+| Area | Endpoints | Rules |
+|---|---|---|
+| Account | `GET` / `PUT /settings/account` `{ timezone, currency, displayInCompanyTz }` | Timezone: any IANA zone the server can use (aliases such as Asia/Kolkata and Asia/Calcutta both work). Currency: an ISO 4217 code |
+| Logo | `PUT /settings/logo` `{ dataUrl }`, `DELETE /settings/logo`, `GET /settings/logo` (any signed-in user) | PNG or JPEG, ≤ 250 KB, ≤ 500×500. The real bytes and dimensions are checked, not just the declared type. Stored in the database; the URL in the session is `/api/v1/settings/logo?v=<timestamp>` |
+| Modules | `PUT /settings/modules` `{ enabledModules }` | Dashboard, Organization and Settings cannot be turned off. A module that is off is hidden in navigation and returns 403 from its API, including for API keys |
+| Custom fields | `GET`, `POST`, `PUT /:id`, `DELETE /:id`, `POST /settings/custom-fields/reorder` `{ ids }` | Types: text, number, date, dropdown (2–50 unique options), checkbox. The type can't change after creation (409 `TYPE_LOCKED`) |
+| Site types | `GET`, `POST`, `PUT /:id`, `DELETE /:id` on `/settings/site-types` | Name 3–50 characters, unique |
+| Expense categories | `GET`, `POST`, `PUT /:id`, `PATCH /:id` `{ active?, enableForAdvances? }`, `DELETE /:id` | Optional `perClaimLimit` and `monthlyLimit` (2 decimals; monthly ≥ per-claim); `receiptRequired` |
+| Leave types | `/settings/leave-types` (CRUD) | Category: regular, comp_off or auto_earned. Can't be deleted while used in a policy |
+| Leave policies | `/settings/leave-policies` (CRUD; create and update return the full list) | `{ name, cycleStartMonth 1–12, approvalFlow: manager \| manager_then_admin \| admin, rules: [{ leaveTypeId, daysPerYear, carryForwardMax ≤ daysPerYear, allowHalfDay }] }`. Each type appears once; days in whole or half steps. Can't be deleted while assigned to employees |
+| Holidays | `/settings/holidays?year=2026` (CRUD) | `{ name, date, optional }`, unique per name and date. Deleting a holiday removes it from every plan |
+| Holiday plans | `/settings/holiday-plans` (CRUD) | `{ name, holidayIds[] }`. Can't be deleted while assigned to employees |
+| Task templates | `GET /settings/task-templates?search=`, `GET /:id`, `POST`, `PUT /:id`, `PATCH /:id` `{ active }`, `DELETE /:id` | `{ name, description?, active, teamIds[] (empty = all teams), sections: [{ id, title, fields: [{ id, label, type, required, options[] }] }] }`, at least one field. Field types: text, number, date, time, dropdown, checkbox, contact, address, image, file, location. Dropdown and checkbox fields need options; ids must be unique |
+| API access tokens | `GET`, `POST /settings/api-keys` `{ name, modules[] }` → `{ apiKey, key }` (key shown once), `POST /:id/revoke` | See below |
+
+### Employee links to Settings
+`POST` and `PUT /employees` also accept:
+- `leavePolicyId` and `holidayPlanId`
+- `customFields: { [customFieldId]: value }`
+
+Values are checked against the active field definitions:
+- Required fields must be filled.
+- Dropdown values must be one of the options.
+- Unknown field ids are dropped.
+- Values of inactive fields are kept but not shown.
+- Errors come back as `fields["customFields.<id>"]`.
+
+### API keys
+Send `Authorization: Bearer fo_live_…` with each request.
+- A key can **view and export** the modules it was given, but only while those modules are enabled. It cannot make changes, and it never has access to Settings.
+- An `Authorization` header takes precedence over a session cookie.
+- Only a SHA-256 hash of the key is stored. `lastUsedAt` is updated at most once a minute.
+- Revocation takes effect on the very next request.

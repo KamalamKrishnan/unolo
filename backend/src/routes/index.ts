@@ -5,6 +5,7 @@ import { requireAuth } from '../middleware/auth.js';
 import { loginLimiter, sensitiveLimiter, validateBody } from '../middleware/common.js';
 import { prisma } from '../db.js';
 import { organization } from './organization.js';
+import { settings } from './settings.js';
 
 export const api = Router();
 
@@ -32,3 +33,6 @@ api.use('/auth', auth);
 
 /* ---------- Organization ---------- */
 api.use(organization);
+
+/* ---------- Settings ---------- */
+api.use(settings);

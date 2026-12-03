@@ -24,7 +24,25 @@ const RolesPage = lazy(() => import('@/pages/organization/RolesPage'));
 const DesignationsPage = lazy(() => import('@/pages/organization/SimpleListPages').then((m) => ({ default: m.DesignationsPage })));
 const TeamsPage = lazy(() => import('@/pages/organization/SimpleListPages').then((m) => ({ default: m.TeamsPage })));
 
+const AccountSettingsPage = lazy(() => import('@/pages/settings/AccountModulesPages').then((m) => ({ default: m.AccountSettingsPage })));
+const ModulesSettingsPage = lazy(() => import('@/pages/settings/AccountModulesPages').then((m) => ({ default: m.ModulesSettingsPage })));
+const CustomFieldsSettingsPage = lazy(() => import('@/pages/settings/ListSettingsPages').then((m) => ({ default: m.CustomFieldsSettingsPage })));
+const SiteTypesSettingsPage = lazy(() => import('@/pages/settings/ListSettingsPages').then((m) => ({ default: m.SiteTypesSettingsPage })));
+const ExpenseSettingsPage = lazy(() => import('@/pages/settings/ListSettingsPages').then((m) => ({ default: m.ExpenseSettingsPage })));
+const ApiTokensSettingsPage = lazy(() => import('@/pages/settings/ListSettingsPages').then((m) => ({ default: m.ApiTokensSettingsPage })));
+const LeavesHolidaysSettingsPage = lazy(() => import('@/pages/settings/LeavesHolidaysPage'));
+const TaskTemplatesSettingsPage = lazy(() => import('@/pages/settings/TaskTemplatesPages').then((m) => ({ default: m.TaskTemplatesSettingsPage })));
+const TaskTemplateBuilderPage = lazy(() => import('@/pages/settings/TaskTemplatesPages').then((m) => ({ default: m.TaskTemplateBuilderPage })));
+
 const SCREENS: Record<string, () => ReactNode> = {
+  '/settings': () => <AccountSettingsPage />,
+  '/settings/modules': () => <ModulesSettingsPage />,
+  '/settings/custom-fields': () => <CustomFieldsSettingsPage />,
+  '/settings/site-types': () => <SiteTypesSettingsPage />,
+  '/settings/expense': () => <ExpenseSettingsPage />,
+  '/settings/api-tokens': () => <ApiTokensSettingsPage />,
+  '/settings/leaves-holidays': () => <LeavesHolidaysSettingsPage />,
+  '/settings/tasks': () => <TaskTemplatesSettingsPage />,
   '/organization/employees': () => <EmployeesPage />,
   '/organization/admins': () => <AdminsPage />,
   '/organization/roles': () => <RolesPage />,
@@ -69,7 +87,10 @@ const settingsRoutes: RouteObject = {
     );
     const element = <RequirePermission permission={s.permission}>{body}</RequirePermission>;
     return s.path === '/settings' ? { index: true, element } : { path: s.path.replace('/settings/', ''), element };
-  }),
+  }).concat([
+    { path: 'tasks/new', element: <RequirePermission permission="settings:edit">{withSuspense(<TaskTemplateBuilderPage />)}</RequirePermission> },
+    { path: 'tasks/:id', element: <RequirePermission permission="settings:view">{withSuspense(<TaskTemplateBuilderPage />)}</RequirePermission> },
+  ]),
 };
 
 const publicPage = (node: ReactNode) => (

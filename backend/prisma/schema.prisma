@@ -12,22 +12,37 @@ datasource db {
 
 /// A customer workspace. Every business table carries companyId.
 model Company {
-  id             String   @id @default(uuid()) @db.Uuid
-  name           String   @db.VarChar(120)
-  plan           String   @default("Standard") @db.VarChar(40)
-  timezone       String   @default("Asia/Kolkata") @db.VarChar(64)
-  currency       String   @default("INR") @db.Char(3)
+  id                 String    @id @default(uuid()) @db.Uuid
+  name               String    @db.VarChar(120)
+  plan               String    @default("Standard") @db.VarChar(40)
+  timezone           String    @default("Asia/Kolkata") @db.VarChar(64)
+  currency           String    @default("INR") @db.Char(3)
   /// Module keys shown in navigation (Settings → Modules).
-  enabledModules String[] @default([])
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  enabledModules     String[]  @default([])
+  /// Show users' data in the company timezone instead of the viewer's (Settings → Account).
+  displayInCompanyTz Boolean   @default(false)
+  /// Company logo (max 250 KB PNG/JPEG, max 500x500), stored in the database so no file storage is needed.
+  logo               Bytes?
+  logoMime           String?   @db.VarChar(20)
+  logoUpdatedAt      DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
-  roles        Role[]
-  users        User[]
-  auditLogs    AuditLog[]
-  teams        Team[]
-  designations Designation[]
-  employees    Employee[]
+  roles             Role[]
+  users             User[]
+  auditLogs         AuditLog[]
+  teams             Team[]
+  designations      Designation[]
+  employees         Employee[]
+  customFields      CustomField[]
+  siteTypes         SiteType[]
+  expenseCategories ExpenseCategory[]
+  leaveTypes        LeaveType[]
+  leavePolicies     LeavePolicy[]
+  holidays          Holiday[]
+  holidayPlans      HolidayPlan[]
+  taskTemplates     TaskTemplate[]
+  apiKeys           ApiKey[]
 }
 
 /// Permission set. Built-in roles have a fixed `key`; custom roles have key = null.
@@ -147,7 +162,10 @@ model Employee {
   /// Device binding set by the mobile app; cleared by "Reset device".
   deviceId           String?   @db.VarChar(100)
   deviceBoundAt      DateTime?
+  /// Values keyed by CustomField.id, validated against the company's active definitions.
   customFields       Json      @default("{}")
+  leavePolicyId      String?   @db.Uuid
+  holidayPlanId      String?   @db.Uuid
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
   deletedAt          DateTime?
@@ -157,6 +175,8 @@ model Employee {
   team             Team?        @relation(fields: [teamId], references: [id], onDelete: SetNull)
   designation      Designation? @relation(fields: [designationId], references: [id], onDelete: SetNull)
   reportingManager User?        @relation("EmployeeManager", fields: [reportingManagerId], references: [id], onDelete: SetNull)
+  leavePolicy      LeavePolicy? @relation(fields: [leavePolicyId], references: [id], onDelete: SetNull)
+  holidayPlan      HolidayPlan? @relation(fields: [holidayPlanId], references: [id], onDelete: SetNull)
 
   @@index([companyId, deletedAt])
   @@index([teamId])
@@ -215,4 +235,193 @@ model AuditLog {
 
   @@index([companyId, createdAt])
   @@index([userId, createdAt])
+}
+
+// ------------------------------------------------------------------
+// Settings
+// ------------------------------------------------------------------
+
+/// Extra fields on a record type (currently employees).
+model CustomField {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @db.Uuid
+  entity    String   @default("employee") @db.VarChar(20)
+  name      String   @db.VarChar(60)
+  /// text | number | date | dropdown | checkbox
+  type      String   @db.VarChar(20)
+  options   String[]
+  active    Boolean  @default(true)
+  required  Boolean  @default(false)
+  sequence  Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, entity, name])
+  @@index([companyId, entity, sequence])
+}
+
+model SiteType {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @db.Uuid
+  name      String   @db.VarChar(50)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, name])
+}
+
+model ExpenseCategory {
+  id                String   @id @default(uuid()) @db.Uuid
+  companyId         String   @db.Uuid
+  name              String   @db.VarChar(60)
+  active            Boolean  @default(true)
+  enableForAdvances Boolean  @default(false)
+  /// Maximum amount for one claim (company currency). Null = no limit.
+  perClaimLimit     Decimal? @db.Decimal(12, 2)
+  /// Maximum total per employee per calendar month. Null = no limit.
+  monthlyLimit      Decimal? @db.Decimal(12, 2)
+  receiptRequired   Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, name])
+}
+
+model LeaveType {
+  id          String   @id @default(uuid()) @db.Uuid
+  companyId   String   @db.Uuid
+  name        String   @db.VarChar(60)
+  /// regular | comp_off | auto_earned
+  category    String   @db.VarChar(20)
+  description String?  @db.VarChar(255)
+  paid        Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  company Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  rules   LeavePolicyRule[]
+
+  @@unique([companyId, name])
+}
+
+model LeavePolicy {
+  id              String   @id @default(uuid()) @db.Uuid
+  companyId       String   @db.Uuid
+  name            String   @db.VarChar(60)
+  /// Month (1-12) the leave year starts.
+  cycleStartMonth Int      @default(1)
+  /// manager | manager_then_admin | admin
+  approvalFlow    String   @default("manager") @db.VarChar(20)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  company   Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  rules     LeavePolicyRule[]
+  employees Employee[]
+
+  @@unique([companyId, name])
+}
+
+model LeavePolicyRule {
+  id              String  @id @default(uuid()) @db.Uuid
+  policyId        String  @db.Uuid
+  leaveTypeId     String  @db.Uuid
+  daysPerYear     Decimal @db.Decimal(5, 1)
+  carryForwardMax Decimal @default(0) @db.Decimal(5, 1)
+  allowHalfDay    Boolean @default(true)
+
+  policy    LeavePolicy @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  leaveType LeaveType   @relation(fields: [leaveTypeId], references: [id], onDelete: Restrict)
+
+  @@unique([policyId, leaveTypeId])
+  @@index([leaveTypeId])
+}
+
+model Holiday {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @db.Uuid
+  name      String   @db.VarChar(80)
+  date      DateTime @db.Date
+  /// Optional (restricted) holidays employees may choose to take.
+  optional  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  plans   HolidayPlanHoliday[]
+
+  @@unique([companyId, date, name])
+  @@index([companyId, date])
+}
+
+model HolidayPlan {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @db.Uuid
+  name      String   @db.VarChar(60)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company   Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  holidays  HolidayPlanHoliday[]
+  employees Employee[]
+
+  @@unique([companyId, name])
+}
+
+model HolidayPlanHoliday {
+  planId    String @db.Uuid
+  holidayId String @db.Uuid
+
+  plan    HolidayPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  holiday Holiday     @relation(fields: [holidayId], references: [id], onDelete: Cascade)
+
+  @@id([planId, holidayId])
+  @@index([holidayId])
+}
+
+/// Form definition used by field employees when completing a task.
+model TaskTemplate {
+  id          String   @id @default(uuid()) @db.Uuid
+  companyId   String   @db.Uuid
+  name        String   @db.VarChar(80)
+  description String?  @db.VarChar(255)
+  active      Boolean  @default(true)
+  /// Team ids that can use the template; empty = all teams.
+  teamIds     String[]
+  /// Sections and fields, validated by taskTemplateInputSchema (packages/shared).
+  sections    Json
+  createdById String?  @db.Uuid
+  updatedById String?  @db.Uuid
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, name])
+}
+
+/// Read-only API access for integrations. Only a SHA-256 hash of the key is stored.
+model ApiKey {
+  id          String    @id @default(uuid()) @db.Uuid
+  companyId   String    @db.Uuid
+  name        String    @db.VarChar(60)
+  /// First characters of the key, shown so admins can tell keys apart.
+  prefix      String    @db.VarChar(16)
+  keyHash     String    @unique @db.Char(64)
+  /// Module keys the key may read (view + export).
+  modules     String[]
+  createdById String?   @db.Uuid
+  lastUsedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId])
 }

@@ -68,7 +68,7 @@ export function Sidebar({ collapsed, onToggleCollapsed, mobile, onClose }: Sideb
           </NavLink>
         ) : (
           <div className={cn('flex min-w-0 items-center gap-2', !isCollapsed && 'flex-1')}>
-            <BrandMark size={32} />
+            {session.company.logoUrl ? <img src={session.company.logoUrl} alt="" width={32} height={32} className="h-8 w-8 shrink-0 rounded-lg object-contain" /> : <BrandMark size={32} />}
             {!isCollapsed && <span className="truncate text-sm font-medium uppercase tracking-wide text-ink" title={session.company.name}>{session.company.name}</span>}
           </div>
         )}

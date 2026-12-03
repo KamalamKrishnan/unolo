@@ -13,6 +13,6 @@ export function makeSession(role: BuiltInRole = 'ADMIN', enabledModules: ModuleK
       permissions: DEFAULT_ROLE_PERMISSIONS[role],
       scope: DEFAULT_ROLE_SCOPE[role],
     },
-    company: { id: 'test-co', name: 'Northwind Field Services', plan: 'Standard', enabledModules, timezone: 'Asia/Kolkata', currency: 'INR' },
+    company: { id: 'test-co', name: 'Northwind Field Services', plan: 'Standard', enabledModules, timezone: 'Asia/Kolkata', currency: 'INR', displayInCompanyTz: false, logoUrl: null },
   };
 }

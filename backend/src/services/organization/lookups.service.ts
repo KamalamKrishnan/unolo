@@ -1,5 +1,6 @@
 import { isPermission, type DesignationDTO, type DesignationInput, type OrganizationOptions, type Permission, type RoleDTO, type RoleInput, type TeamDTO, type TeamInput } from '@fieldops/shared';
 import { prisma } from '../../db.js';
+import { listCustomFields } from '../settings/customFields.service.js';
 import { AppError, conflict, notFound } from '../../utils/errors.js';
 import { audit, type ClientInfo } from '../audit.js';
 
@@ -156,12 +157,15 @@ export async function deleteRole(companyId: string, id: string, actorId: string,
 /* ---------------- Options for forms and filters ---------------- */
 
 export async function organizationOptions(companyId: string): Promise<OrganizationOptions> {
-  const [teams, designations, managers, roles] = await Promise.all([
+  const [teams, designations, managers, roles, leavePolicies, holidayPlans, customFields] = await Promise.all([
     prisma.team.findMany({ where: { companyId }, orderBy: byName, select: { id: true, name: true } }),
     prisma.designation.findMany({ where: { companyId }, orderBy: byName, select: { id: true, name: true } }),
     // Reporting managers are admins: active panel users without an employee profile.
     prisma.user.findMany({ where: { companyId, deletedAt: null, active: true, employee: null }, orderBy: byName, select: { id: true, name: true } }),
     prisma.role.findMany({ where: { companyId }, orderBy: byName, select: { id: true, name: true, key: true } }),
+    prisma.leavePolicy.findMany({ where: { companyId }, orderBy: byName, select: { id: true, name: true } }),
+    prisma.holidayPlan.findMany({ where: { companyId }, orderBy: byName, select: { id: true, name: true } }),
+    listCustomFields(companyId, true),
   ]);
-  return { teams, designations, managers, roles };
+  return { teams, designations, managers, roles, leavePolicies, holidayPlans, customFields };
 }

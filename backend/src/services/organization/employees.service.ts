@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
-import type { BulkResult, EmployeeBulkInput, EmployeeDTO, EmployeeInputParsed, Paginated, SaveEmployeeResult } from '@fieldops/shared';
+import type { BulkResult, CustomFieldValues, EmployeeBulkInput, EmployeeDTO, EmployeeInputParsed, Paginated, SaveEmployeeResult } from '@fieldops/shared';
+import { validateCustomFieldValues } from '../settings/customFields.service.js';
 import type { z } from 'zod';
 import type { employeeListQuerySchema } from '@fieldops/shared';
 import { prisma } from '../../db.js';
@@ -14,6 +15,8 @@ const include = {
   team: { select: { id: true, name: true } },
   designation: { select: { id: true, name: true } },
   reportingManager: { select: { id: true, name: true } },
+  leavePolicy: { select: { id: true, name: true } },
+  holidayPlan: { select: { id: true, name: true } },
   user: { select: { id: true, active: true, lastLoginAt: true, deletedAt: true } },
 } satisfies Prisma.EmployeeInclude;
 type Row = Prisma.EmployeeGetPayload<{ include: typeof include }>;
@@ -35,6 +38,9 @@ export function toDTO(e: Row): EmployeeDTO {
     team: e.team,
     designation: e.designation,
     reportingManager: e.reportingManager,
+    leavePolicy: e.leavePolicy,
+    holidayPlan: e.holidayPlan,
+    customFields: (e.customFields ?? {}) as CustomFieldValues,
     loginAccess: !!login?.active,
     invitePending: !!login?.active && !login.lastLoginAt,
     deviceBound: !!e.deviceId,
@@ -105,11 +111,15 @@ export async function getEmployee(companyId: string, id: string): Promise<Employ
 const fieldError = (status: number, field: string, message: string) => new AppError(status, status === 409 ? 'CONFLICT' : 'BAD_REQUEST', message, { [field]: message });
 
 async function assertRefs(companyId: string, input: EmployeeInputParsed) {
-  const [team, designation, manager] = await Promise.all([
+  const [team, designation, manager, policy, plan] = await Promise.all([
     input.teamId ? prisma.team.findFirst({ where: { id: input.teamId, companyId }, select: { id: true } }) : null,
     input.designationId ? prisma.designation.findFirst({ where: { id: input.designationId, companyId }, select: { id: true } }) : null,
     prisma.user.findFirst({ where: { id: input.reportingManagerId, companyId, deletedAt: null, employee: null }, select: { id: true } }),
+    input.leavePolicyId ? prisma.leavePolicy.findFirst({ where: { id: input.leavePolicyId, companyId }, select: { id: true } }) : null,
+    input.holidayPlanId ? prisma.holidayPlan.findFirst({ where: { id: input.holidayPlanId, companyId }, select: { id: true } }) : null,
   ]);
+  if (input.leavePolicyId && !policy) throw fieldError(400, 'leavePolicyId', 'Leave policy not found.');
+  if (input.holidayPlanId && !plan) throw fieldError(400, 'holidayPlanId', 'Holiday plan not found.');
   if (input.teamId && !team) throw fieldError(400, 'teamId', 'Team not found.');
   if (input.designationId && !designation) throw fieldError(400, 'designationId', 'Designation not found.');
   if (!manager) throw fieldError(400, 'reportingManagerId', 'Choose an admin as reporting manager.');
@@ -162,6 +172,8 @@ const employeeData = (i: EmployeeInputParsed) => ({
   teamId: i.teamId ?? null,
   designationId: i.designationId ?? null,
   reportingManagerId: i.reportingManagerId,
+  leavePolicyId: i.leavePolicyId ?? null,
+  holidayPlanId: i.holidayPlanId ?? null,
   joiningDate: i.joiningDate ? new Date(`${i.joiningDate}T00:00:00Z`) : null,
   active: i.active,
 });
@@ -171,6 +183,7 @@ const employeeData = (i: EmployeeInputParsed) => ({
 export async function createEmployee(companyId: string, input: EmployeeInputParsed, actorId: string, client: ClientInfo): Promise<SaveEmployeeResult> {
   await assertRefs(companyId, input);
   await assertUnique(companyId, input);
+  const customFields = await validateCustomFieldValues(companyId, input.customFields);
   const wantsLogin = input.loginAccess && input.active;
   if (wantsLogin) await assertLoginEmailFree(input.email);
 
@@ -183,7 +196,7 @@ export async function createEmployee(companyId: string, input: EmployeeInputPars
       wantsLogin && roleId && passwordHash
         ? await tx.user.create({ data: { companyId, roleId, email: input.email, emailNormalized: input.email.toLowerCase(), name: fullName(input), passwordHash } })
         : null;
-    return tx.employee.create({ data: { companyId, userCode, userId: user?.id ?? null, ...employeeData(input) }, include });
+    return tx.employee.create({ data: { companyId, userCode, userId: user?.id ?? null, ...employeeData(input), customFields }, include });
   });
 
   const inviteUrl = created.user ? await createInvite({ id: created.user.id, email: input.email }) : undefined;
@@ -196,6 +209,7 @@ export async function updateEmployee(companyId: string, id: string, input: Emplo
   if (!existing) throw notFound('Employee not found.');
   await assertRefs(companyId, input);
   await assertUnique(companyId, input, id);
+  const customFields = await validateCustomFieldValues(companyId, input.customFields, (existing.customFields ?? {}) as CustomFieldValues);
 
   const user = existing.user && !existing.user.deletedAt ? existing.user : null;
   const wantsLogin = input.loginAccess && input.active;
@@ -218,7 +232,7 @@ export async function updateEmployee(companyId: string, id: string, input: Emplo
       });
       if (!wantsLogin) await tx.refreshToken.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } });
     }
-    return tx.employee.update({ where: { id }, data: { ...employeeData(input), ...(newUserId ? { userId: newUserId } : {}) }, include });
+    return tx.employee.update({ where: { id }, data: { ...employeeData(input), customFields, ...(newUserId ? { userId: newUserId } : {}) }, include });
   });
 
   // A re-enabled login that was never used gets a fresh invite too.
