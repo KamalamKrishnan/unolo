@@ -82,7 +82,8 @@ Updated at the end of every stage. A feature is ticked only after it has been te
 This development machine has 7.7 GB RAM with about 0.5 GB free during test runs. Parallel browser workers caused timeouts, so local E2E runs one worker (desktop about 3 min, tablet and mobile about 4 min). CI can use more.
 
 ## Stage 5–6: Modules (frontend + API)
-- [ ] Organization (employees, admins, roles, designations, teams)
+- [x] **Organization** (2026-12-03, branch `stage-5-organization`). Details below
+- [ ] Organization, second pass: employee CSV import (bulk upload), Org Hierarchy chart view for admins, Work Location / Leave & Holidays / Custom Fields sections of the employee form (need Sites, leave policies and custom fields)
 - [ ] Settings, first set (account, modules, custom fields, site types, expense categories, leaves & holidays, task templates, API keys)
 - [ ] Attendance (overview, shifts, muster, regularisation, punches)
 - [ ] Dashboard (overview, live location, timeline, card view)
@@ -94,6 +95,43 @@ This development machine has 7.7 GB RAM with about 0.5 GB free during test runs.
 - [ ] Reports (download catalogue)
 - [ ] Notifications
 - [ ] Second-pass items per FEATURE_MATRIX
+
+### Organization: what was built
+- **Data model:** migration `organization`. Adds Team (hierarchy), Designation, Employee (optional login link, device binding, custom-field JSON, soft delete), admin profile fields on User (ID, designation, reports-to) and invite tokens. Partial unique indexes keep email and employee ID unique among non-deleted employees.
+- **API:** employees (list with search, filters, sort and pagination; CRUD; bulk delete, revoke access, reset device and resend invite; CSV export with formula-injection protection), admins (CRUD, invite links, recursive reportee counts), roles (permission matrix), designations, teams (hierarchy) and form options. See [API_DOCUMENTATION.md](API_DOCUMENTATION.md).
+- **Integrity rules:**
+  - no self-lockout, and the last Admin cannot be removed
+  - no reporting loops or team cycles
+  - nothing still in use can be deleted
+  - the built-in Admin role is locked
+  - every query is scoped to the caller's company
+- **Logins for field staff:** "Panel login" on an employee creates a Marketing Person account and a one-time invite link (7 days). It is shown once to the admin, because email isn't configured; nothing claims an email was sent.
+- **Frontend:**
+  - Employees list (reference columns, URL-synced search, filters, sort and pagination; bulk actions with confirmations; CSV download; row menus)
+  - Employee page in the reference layout (sections, Active switch, Previous/Next/Save, guard against losing unsaved changes; disabled sections for features not built yet)
+  - Admins (drawer form, invite links)
+  - Roles (permission matrix with row and column toggles; any action implies View)
+  - Designations and Teams (list plus hierarchy tree)
+- **Seed:** fictional team hierarchy, 4 designations, 24 employees (two linked to the Marketing Person logins) and admin profiles.
+
+### Organization: bugs found and fixed during verification
+- Saving an edit triggered the "Discard unsaved changes?" prompt (the guard read stale state)
+- No list columns were sortable (TanStack Table only sorts columns that have an accessor)
+- The admin drawer wiped typed values when dropdown options finished loading; the employee form had the same risk on refetch
+- Character counters showed 0 for values loaded into a form
+- The reporting-manager error stayed after the default was filled in
+- Phone numbers in the CSV were prefixed with an apostrophe by the formula guard
+- **On phones the employee form zoomed out to twice the screen width**, putting dialogs partly off-screen. Cause: visually hidden labels (`position: absolute`) inside a scrolling section nav that wasn't positioned, so they escaped its clipping. Fixed in the form and hardened in the shared tab bars, segmented control and table. Covered by a test that visits every section on every viewport
+- Saving before the dropdown options loaded left a stale "Choose a role / reporting manager" error. Defaults now re-validate, and Save waits for options
+- Lists showed the previous rows during a filter change with no indication. The table now dims and sets `aria-busy` while refreshing
+- The password-endpoint rate limit is now configurable (`SENSITIVE_RATE_LIMIT`); the E2E server raises it, because three viewports plus retries exceeded 10 requests per 15 minutes
+- An admin's avatar initials included "(you)"
+- Truncated country-code labels
+
+### Organization: verified
+- API: 16 integration tests (CRUD, validation, duplicates, invites → set password → sign in as Marketing Person, bulk actions, CSV, company isolation, permission denial, lockout protection, reporting loops, roles, designations, team cycles)
+- Frontend unit tests: permission-matrix rules and the API-error-to-form mapping
+- Browser (desktop): add employee with login → invite link → find → edit → delete; unsaved-changes guard; filter, sort and URL state across reload; bulk reset device; CSV download; custom role via the matrix; Admin role read-only; add admin with invite; in-use designation blocked; sub-team in the hierarchy
 
 ## Stage 7: Functional verification
 ## Stage 8: Visual refinement

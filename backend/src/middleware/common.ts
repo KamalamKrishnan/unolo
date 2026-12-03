@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
-import { ZodError, type ZodSchema } from 'zod';
+import { ZodError, type ZodType } from 'zod';
+import { Prisma } from '@prisma/client';
 import type { ApiErrorBody } from '@fieldops/shared';
 import { env } from '../config/env.js';
 import { AppError, forbidden, notFound, validationError } from '../utils/errors.js';
@@ -46,13 +47,32 @@ function zodFields(err: ZodError) {
 
 /** Validates and replaces req.body with the parsed (trimmed, typed) value. */
 export const validateBody =
-  <T>(schema: ZodSchema<T>) =>
+  <T>(schema: ZodType<T>) =>
   (req: Request, _res: Response, next: NextFunction) => {
     const r = schema.safeParse(req.body ?? {});
     if (!r.success) throw validationError(zodFields(r.error));
     req.body = r.data;
     next();
   };
+
+/** Validates the query string; the parsed value is available via parsedQuery(res). */
+export const validateQuery =
+  <T>(schema: ZodType<T>) =>
+  (req: Request, res: Response, next: NextFunction) => {
+    const r = schema.safeParse(req.query ?? {});
+    if (!r.success) throw validationError(zodFields(r.error));
+    res.locals.query = r.data;
+    next();
+  };
+export const parsedQuery = <T>(res: Response) => res.locals.query as T;
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Route params named :id must be UUIDs (otherwise 404, never a database error). */
+export function idParam(req: Request): string {
+  const id = req.params.id;
+  if (typeof id !== 'string' || !UUID_RE.test(id)) throw notFound();
+  return id;
+}
 
 const limiterMessage = (message: string): ApiErrorBody => ({ error: { code: 'TOO_MANY_REQUESTS', message } });
 
@@ -66,7 +86,7 @@ export const loginLimiter = rateLimit({
 
 export const sensitiveLimiter = rateLimit({
   windowMs: 15 * 60_000,
-  limit: 10,
+  limit: env.SENSITIVE_RATE_LIMIT,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: limiterMessage('Too many requests. Try again in a few minutes.'),
@@ -92,6 +112,19 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
   if (err instanceof AppError) {
     status = err.status;
     body = { error: { code: err.code, message: err.message, fields: err.fields, requestId: String(req.id) } };
+  } else if (err instanceof Prisma.PrismaClientKnownRequestError && ['P2002', 'P2003', 'P2025'].includes(err.code)) {
+    // Database constraint hit that a service didn't pre-check (e.g. a race between two requests).
+    const target = String((err.meta as { target?: unknown } | undefined)?.target ?? '');
+    status = err.code === 'P2025' ? 404 : 409;
+    const field = /email/i.test(target) ? 'email' : /internalId/i.test(target) ? 'internalId' : /name/i.test(target) ? 'name' : undefined;
+    body = {
+      error: {
+        code: err.code === 'P2025' ? 'NOT_FOUND' : 'CONFLICT',
+        message: err.code === 'P2002' ? 'This value is already in use.' : err.code === 'P2003' ? 'A related record does not exist or is still in use.' : 'Not found.',
+        fields: field ? { [field]: 'This value is already in use.' } : undefined,
+        requestId: String(req.id),
+      },
+    };
   } else if (err instanceof ZodError) {
     status = 400;
     body = { error: { code: 'VALIDATION_ERROR', message: 'Some fields are invalid.', fields: zodFields(err), requestId: String(req.id) } };

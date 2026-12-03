@@ -4,6 +4,7 @@ import * as authCtrl from '../controllers/auth.controller.js';
 import { requireAuth } from '../middleware/auth.js';
 import { loginLimiter, sensitiveLimiter, validateBody } from '../middleware/common.js';
 import { prisma } from '../db.js';
+import { organization } from './organization.js';
 
 export const api = Router();
 
@@ -28,3 +29,6 @@ auth.post('/change-password', sensitiveLimiter, requireAuth, validateBody(change
 auth.post('/forgot-password', sensitiveLimiter, validateBody(forgotPasswordSchema), authCtrl.forgotPassword);
 auth.post('/reset-password', sensitiveLimiter, validateBody(resetPasswordSchema), authCtrl.resetPassword);
 api.use('/auth', auth);
+
+/* ---------- Organization ---------- */
+api.use(organization);

@@ -22,9 +22,12 @@ model Company {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  roles     Role[]
-  users     User[]
-  auditLogs AuditLog[]
+  roles        Role[]
+  users        User[]
+  auditLogs    AuditLog[]
+  teams        Team[]
+  designations Designation[]
+  employees    Employee[]
 }
 
 /// Permission set. Built-in roles have a fixed `key`; custom roles have key = null.
@@ -64,18 +67,101 @@ model User {
   lockedUntil       DateTime?
   lastLoginAt       DateTime?
   passwordChangedAt DateTime  @default(now())
+  /// Admin profile (Organization → Admins)
+  internalId        String?   @db.VarChar(45)
+  designationId     String?   @db.Uuid
+  reportsToId       String?   @db.Uuid
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
   deletedAt         DateTime?
 
   company             Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
   role                Role                 @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  designation         Designation?         @relation(fields: [designationId], references: [id], onDelete: SetNull)
+  reportsTo           User?                @relation("UserReportsTo", fields: [reportsToId], references: [id], onDelete: SetNull)
+  directReports       User[]               @relation("UserReportsTo")
+  managedEmployees    Employee[]           @relation("EmployeeManager")
+  /// Set when this login belongs to a field employee (Marketing Person).
+  employee            Employee?            @relation("EmployeeLogin")
   refreshTokens       RefreshToken[]
   passwordResetTokens PasswordResetToken[]
   auditLogs           AuditLog[]
 
   @@index([companyId])
   @@index([roleId])
+  @@index([reportsToId])
+}
+
+/// Team; parentId builds the team hierarchy.
+model Team {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @db.Uuid
+  name      String   @db.VarChar(80)
+  parentId  String?  @db.Uuid
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company   Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  parent    Team?      @relation("TeamTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children  Team[]     @relation("TeamTree")
+  employees Employee[]
+
+  @@unique([companyId, name])
+  @@index([parentId])
+}
+
+model Designation {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @db.Uuid
+  name      String   @db.VarChar(80)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company   Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employees Employee[]
+  admins    User[]
+
+  @@unique([companyId, name])
+}
+
+/// Field employee (uses the mobile app). Optional panel login via userId (Marketing Person role).
+/// Email and internal ID are unique per company among non-deleted rows (partial unique indexes in migration SQL).
+model Employee {
+  id                 String    @id @default(uuid()) @db.Uuid
+  companyId          String    @db.Uuid
+  userId             String?   @unique @db.Uuid
+  firstName          String    @db.VarChar(45)
+  lastName           String    @db.VarChar(45)
+  email              String    @db.VarChar(60)
+  emailNormalized    String    @db.VarChar(60)
+  countryCode        String    @db.VarChar(5)
+  phone              String    @db.VarChar(15)
+  internalId         String?   @db.VarChar(45)
+  /// Short public identifier shown as "User ID" (auto-generated).
+  userCode           String    @unique @db.VarChar(12)
+  joiningDate        DateTime? @db.Date
+  teamId             String?   @db.Uuid
+  designationId      String?   @db.Uuid
+  reportingManagerId String?   @db.Uuid
+  active             Boolean   @default(true)
+  /// Device binding set by the mobile app; cleared by "Reset device".
+  deviceId           String?   @db.VarChar(100)
+  deviceBoundAt      DateTime?
+  customFields       Json      @default("{}")
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  deletedAt          DateTime?
+
+  company          Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user             User?        @relation("EmployeeLogin", fields: [userId], references: [id], onDelete: SetNull)
+  team             Team?        @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  designation      Designation? @relation(fields: [designationId], references: [id], onDelete: SetNull)
+  reportingManager User?        @relation("EmployeeManager", fields: [reportingManagerId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, deletedAt])
+  @@index([teamId])
+  @@index([designationId])
+  @@index([reportingManagerId])
 }
 
 /// Rotating refresh tokens. Only a SHA-256 hash is stored.
@@ -101,6 +187,8 @@ model RefreshToken {
 model PasswordResetToken {
   id        String    @id @default(uuid()) @db.Uuid
   userId    String    @db.Uuid
+  /// "reset" (forgot password, 60 min) or "invite" (new account, 7 days)
+  purpose   String    @default("reset") @db.VarChar(10)
   tokenHash String    @unique @db.Char(64)
   expiresAt DateTime
   usedAt    DateTime?

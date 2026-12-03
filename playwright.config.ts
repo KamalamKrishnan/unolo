@@ -43,6 +43,7 @@ export default defineConfig({
         ACCESS_TOKEN_TTL_MIN: '60',
         CORS_ORIGINS: `http://localhost:${WEB_PORT}`,
         LOGIN_RATE_LIMIT: '1000',
+        SENSITIVE_RATE_LIMIT: '1000',
         MAIL_TRANSPORT: 'log',
         SEED_PASSWORD: E2E_PASSWORD,
       },
@@ -52,7 +53,7 @@ export default defineConfig({
       command: `npm run build -w frontend && npm run preview -w frontend -- --port ${WEB_PORT} --strictPort`,
       url: `http://localhost:${WEB_PORT}`,
       reuseExistingServer: !process.env.CI,
-      timeout: 240_000,
+      timeout: 420_000, // includes a production build, slow on low-memory machines
       env: { VITE_API_PROXY: `http://127.0.0.1:${API_PORT}` },
     },
   ],

@@ -17,9 +17,31 @@ const ResetPasswordPage = lazy(() => import('@/pages/auth/PasswordPages').then((
  * Built screens register here by path. Anything in the navigation registry without an
  * entry renders <PlannedScreen>, so no nav item is ever a dead link.
  */
-const SCREENS: Record<string, () => ReactNode> = {};
+const EmployeesPage = lazy(() => import('@/pages/organization/EmployeesPage'));
+const EmployeeFormPage = lazy(() => import('@/pages/organization/EmployeeFormPage'));
+const AdminsPage = lazy(() => import('@/pages/organization/AdminsPage'));
+const RolesPage = lazy(() => import('@/pages/organization/RolesPage'));
+const DesignationsPage = lazy(() => import('@/pages/organization/SimpleListPages').then((m) => ({ default: m.DesignationsPage })));
+const TeamsPage = lazy(() => import('@/pages/organization/SimpleListPages').then((m) => ({ default: m.TeamsPage })));
+
+const SCREENS: Record<string, () => ReactNode> = {
+  '/organization/employees': () => <EmployeesPage />,
+  '/organization/admins': () => <AdminsPage />,
+  '/organization/roles': () => <RolesPage />,
+  '/organization/designations': () => <DesignationsPage />,
+  '/organization/teams': () => <TeamsPage />,
+};
+
+/** Full-page routes outside the module tab bar (create/edit pages), each with its own permission. */
+const DETAIL_ROUTES: RouteObject[] = [
+  { path: 'organization/employees/new', element: <RequirePermission permission="organization:create">{withSuspenseLazy(<EmployeeFormPage />)}</RequirePermission> },
+  { path: 'organization/employees/:id', element: <RequirePermission permission="organization:view">{withSuspenseLazy(<EmployeeFormPage />)}</RequirePermission> },
+];
 
 const withSuspense = (node: ReactNode) => <Suspense fallback={<CardSkeleton height={320} />}>{node}</Suspense>;
+function withSuspenseLazy(node: ReactNode) {
+  return <Suspense fallback={<CardSkeleton height={320} className="m-2" />}>{node}</Suspense>;
+}
 
 /** Module routes are relative to "/" so the dashboard index tab ("/") nests cleanly. */
 const toRel = (path: string) => (path === '/' ? '' : path.replace(/^\//, ''));
@@ -70,6 +92,7 @@ export const routes: RouteObject[] = [
     ),
     children: [
       ...moduleRoutes,
+      ...DETAIL_ROUTES,
       settingsRoutes,
       { path: 'design-system', element: withSuspense(<DesignSystemPage />) },
       { path: '*', element: <NotFoundPage /> },

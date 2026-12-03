@@ -20,7 +20,7 @@ export interface RouteTab {
 /** Module sub-navigation (reference: icon + label, blue underline on active). Changes the route. */
 export function RouteTabs({ tabs, className, ariaLabel = 'Section' }: { tabs: RouteTab[]; className?: string; ariaLabel?: string }) {
   return (
-    <nav aria-label={ariaLabel} className={cn('scrollbar-thin flex overflow-x-auto', className)}>
+    <nav aria-label={ariaLabel} className={cn('scrollbar-thin relative flex overflow-x-auto', className)}>
       {tabs.map((t) => (
         <NavLink key={t.path} to={t.path} end={t.end} className={({ isActive }) => cn(tabBase, isActive ? tabActive : tabIdle)}>
           {t.icon && <t.icon aria-hidden className="h-4 w-4" />}
@@ -68,7 +68,7 @@ export function Tabs<T extends string>({
     }
   };
   return (
-    <div role="tablist" aria-label={ariaLabel} className={cn('scrollbar-thin flex overflow-x-auto border-b border-line-subtle', className)}>
+    <div role="tablist" aria-label={ariaLabel} className={cn('scrollbar-thin relative flex overflow-x-auto border-b border-line-subtle', className)}>
       {tabs.map((t, i) => {
         const selected = t.value === value;
         return (
@@ -121,7 +121,7 @@ export function SegmentedControl<T extends string>({
   className?: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={ariaLabel} className={cn('inline-flex max-w-full overflow-x-auto rounded-lg border border-line-input bg-white', className)}>
+    <div role="radiogroup" aria-label={ariaLabel} className={cn('relative inline-flex max-w-full overflow-x-auto rounded-lg border border-line-input bg-white', className)}>
       {options.map((o, i) => {
         const active = o.value === value;
         return (

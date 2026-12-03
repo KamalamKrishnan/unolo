@@ -220,7 +220,7 @@ export function PermissionsSection() {
         <Badge tone="info">{session.user.roleLabel}</Badge>
         <span className="text-sm text-ink-muted">Data access: {session.user.scope === 'all' ? 'whole company' : 'own records only'}</span>
       </Demo>
-      <div role="region" aria-label="Permission matrix" tabIndex={0} className="overflow-x-auto rounded-card border border-line">
+      <div role="region" aria-label="Permission matrix" tabIndex={0} className="relative overflow-x-auto rounded-card border border-line">
         <table className="w-full text-left text-sm">
           <caption className="sr-only">Module access for the current preview role</caption>
           <thead>

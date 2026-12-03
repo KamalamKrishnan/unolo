@@ -19,3 +19,4 @@ export * from './Tabs';
 export * from './Pagination';
 export * from './PageHeader';
 export * from './DataTable';
+export * from './PhoneField';

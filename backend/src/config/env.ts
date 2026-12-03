@@ -23,6 +23,8 @@ const schema = z.object({
   APP_URL: z.string().url().default('http://localhost:5173'),
   /** Login attempts allowed per IP per 15 minutes. */
   LOGIN_RATE_LIMIT: z.coerce.number().int().min(1).default(20),
+  /** Password-endpoint requests allowed per IP per 15 minutes. */
+  SENSITIVE_RATE_LIMIT: z.coerce.number().int().min(1).default(10),
 });
 
 export type Env = z.infer<typeof schema>;

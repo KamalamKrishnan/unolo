@@ -99,3 +99,75 @@ These events are written to `AuditLog` with IP and user agent. Secrets are never
 - Login: `login.success`, `login.failed`, `login.lockout`, `login.locked`, `login.inactive`
 - Session: `logout`, `session.reuse_detected`
 - Password: `password.changed`, `password.reset_requested`, `password.reset`
+
+## Organization
+
+All organization endpoints require sign-in plus an `organization:*` permission: `view` for reads, `create`, `edit`, `delete`, and `export` for CSV. Every query is scoped to the caller's company; records from another company return **404**.
+
+### List conventions
+List endpoints accept `page` (0-based), `pageSize` (10, 20, 50 or 100), `search` and `sort=field:asc|desc`. They return `{ data, total, page, pageSize }`. Array filters take comma-separated UUIDs, e.g. `teamId=a,b`.
+
+### Employees: `/employees`
+
+| Method & path | Permission | Notes |
+|---|---|---|
+| `GET /employees` | view | Filters: `teamId`, `designationId`, `reportingManagerId`, `status=all\|active\|inactive`. Sort: `name`, `employeeId`, `joiningDate`, `team`, `designation`, `createdAt`. Search matches name, email, employee ID, user ID and phone; every word must match |
+| `GET /employees/export.csv` | export | Same filters; up to 10,000 rows; UTF-8 with BOM; cells that could run as spreadsheet formulas are neutralised |
+| `GET /employees/:id` | view | `EmployeeDTO` |
+| `POST /employees` | create | Body below. **201** `{ employee, inviteUrl? }` |
+| `PUT /employees/:id` | edit | Same body. Turning `loginAccess` on creates a Marketing Person login and returns `inviteUrl`; turning it off (or deactivating the employee) disables the login and ends its sessions |
+| `DELETE /employees/:id` | delete | Soft delete. Retires the login and frees the email and employee ID for reuse. **204** |
+| `POST /employees/bulk` | edit (delete for `delete`) | `{ action: "delete" \| "revokeAccess" \| "resetDevice" \| "resendInvite", ids: uuid[] }` returns `{ action, affected, skipped, invites? }` |
+
+Employee body:
+
+| Field | Rules |
+|---|---|
+| `firstName`, `lastName` | 1–45 characters, required |
+| `email` | Valid, ≤ 60 characters, unique per company (case-insensitive) |
+| `countryCode` | `+` followed by 1–4 digits |
+| `phone` | 6–15 digits; spaces and dashes are stripped |
+| `reportingManagerId` | An admin in the company, required |
+| `internalId` | ≤ 45 characters, unique per company |
+| `teamId`, `designationId` | Optional |
+| `joiningDate` | Optional, `YYYY-MM-DD` |
+| `active`, `loginAccess` | Booleans |
+
+Duplicate email or employee ID returns **409** with `fields.email` or `fields.internalId`.
+
+**Invite links:** `inviteUrl` (`/reset-password?token=…&invite=1`) is a one-time link to set a password, valid for 7 days. Issuing a new one voids older unused links. It is returned once to the admin, who shares it; email delivery isn't configured yet.
+
+### Admins: `/admins`
+
+`GET` (filters `roleId`; sort `name`, `internalId`, `role`, `createdAt`), `GET /:id`, `POST`, `PUT /:id`, `DELETE /:id`, and `POST /:id/invite` (a new link, only if the admin has never signed in).
+
+Body: `{ name, email, roleId, internalId?, designationId?, reportsToId?, active }`.
+
+Rules:
+- The Marketing Person role is not allowed for admins.
+- An admin cannot report to themselves or create a reporting loop.
+- You cannot change your own role, deactivate yourself or delete yourself.
+- The last active user with the built-in Admin role cannot be demoted, deactivated or deleted.
+- Admins with direct reportees cannot be deleted until those reportees are reassigned.
+- `AdminDTO` includes `directReportees` and `totalReportees` (recursive).
+
+### Roles: `/roles`
+
+`GET` lists roles with `userCount`. `POST` and `PUT /:id` take `{ name, description?, permissions: Permission[], scope: "all" | "own" }` and return the updated list. `DELETE /:id`.
+
+- The built-in Admin role is locked (**409 `ROLE_LOCKED`**).
+- Other built-in roles keep their name, but their permissions and scope can be changed.
+- Roles still assigned to users cannot be deleted.
+- Unknown permission keys are rejected.
+
+### Designations and teams
+
+`/designations` and `/teams` support `GET`, `POST`, `PUT /:id` and `DELETE /:id`.
+
+- Names are unique per company (case-insensitive) and 2–80 characters.
+- Teams take an optional `parentId`; cycles are rejected.
+- Anything still in use cannot be deleted: a designation assigned to anyone, or a team with employees or sub-teams (**409** with an explanation).
+
+### `GET /organization/options`
+
+Returns `{ teams, designations, managers, roles }` for forms and filters. `managers` lists active admins only.

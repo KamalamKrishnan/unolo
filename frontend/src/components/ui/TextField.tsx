@@ -1,7 +1,26 @@
-import { forwardRef, useId, useState, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react';
+import { forwardRef, useId, useLayoutEffect, useRef, useState, type ForwardedRef, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { Field, controlClass, describedBy } from './Field';
+
+/**
+ * Keeps a character count in sync with the real DOM value. Form libraries (react-hook-form's
+ * reset/setValue) write values without firing change events, so we re-read after every render.
+ */
+function useLiveLength<T extends HTMLInputElement | HTMLTextAreaElement>(forwarded: ForwardedRef<T>, initial: number) {
+  const inner = useRef<T | null>(null);
+  const [len, setLen] = useState(initial);
+  useLayoutEffect(() => {
+    const n = inner.current?.value.length ?? 0;
+    if (n !== len) setLen(n);
+  });
+  const ref = (el: T | null) => {
+    inner.current = el;
+    if (typeof forwarded === 'function') forwarded(el);
+    else if (forwarded) forwarded.current = el;
+  };
+  return { ref, len, setLen };
+}
 
 interface CommonProps {
   label?: ReactNode;
@@ -23,8 +42,8 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
 ) {
   const autoId = useId();
   const fieldId = id ?? autoId;
-  const [len, setLen] = useState(() => String(rest.value ?? rest.defaultValue ?? '').length);
-  const currentLen = rest.value !== undefined ? String(rest.value).length : len;
+  const live = useLiveLength<HTMLInputElement>(ref, String(rest.value ?? rest.defaultValue ?? '').length);
+  const currentLen = rest.value !== undefined ? String(rest.value).length : live.len;
   return (
     <Field
       id={fieldId}
@@ -38,7 +57,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
       <div className={controlClass({ error: !!error, disabled })}>
         {leftIcon && <span className="pl-3 text-ink-muted [&>svg]:h-4 [&>svg]:w-4">{leftIcon}</span>}
         <input
-          ref={ref}
+          ref={live.ref}
           id={fieldId}
           required={required}
           disabled={disabled}
@@ -48,7 +67,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
           className={cn('h-full w-full min-w-0 bg-transparent px-3 outline-none placeholder:text-ink-placeholder disabled:cursor-not-allowed', className)}
           {...rest}
           onChange={(e) => {
-            setLen(e.target.value.length);
+            live.setLen(e.target.value.length);
             rest.onChange?.(e);
           }}
         />
@@ -89,8 +108,8 @@ export const TextareaField = forwardRef<HTMLTextAreaElement, TextareaFieldProps>
 ) {
   const autoId = useId();
   const fieldId = id ?? autoId;
-  const [len, setLen] = useState(() => String(rest.value ?? rest.defaultValue ?? '').length);
-  const currentLen = rest.value !== undefined ? String(rest.value).length : len;
+  const live = useLiveLength<HTMLTextAreaElement>(ref, String(rest.value ?? rest.defaultValue ?? '').length);
+  const currentLen = rest.value !== undefined ? String(rest.value).length : live.len;
   return (
     <Field
       id={fieldId}
@@ -102,7 +121,7 @@ export const TextareaField = forwardRef<HTMLTextAreaElement, TextareaFieldProps>
       className={containerClassName}
     >
       <textarea
-        ref={ref}
+        ref={live.ref}
         id={fieldId}
         rows={rows}
         required={required}
@@ -117,7 +136,7 @@ export const TextareaField = forwardRef<HTMLTextAreaElement, TextareaFieldProps>
         )}
         {...rest}
         onChange={(e) => {
-          setLen(e.target.value.length);
+          live.setLen(e.target.value.length);
           rest.onChange?.(e);
         }}
       />

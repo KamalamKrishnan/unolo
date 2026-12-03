@@ -14,7 +14,7 @@ export function ModuleLayout({ module }: { module: ModuleDef }) {
           <RouteTabs tabs={tabs} ariaLabel={`${module.label} sections`} />
         </div>
       )}
-      <div className="flex min-h-0 flex-1 flex-col gap-2 p-2">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 p-2">
         <Outlet />
       </div>
     </>
@@ -24,7 +24,7 @@ export function ModuleLayout({ module }: { module: ModuleDef }) {
 /** Settings pages: no tab bar; content in a white panel on the canvas. */
 export function SettingsLayout() {
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2 p-2">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 p-2">
       <Outlet />
     </div>
   );

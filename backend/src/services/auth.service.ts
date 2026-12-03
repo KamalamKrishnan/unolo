@@ -7,15 +7,13 @@ import { env } from '../config/env.js';
 import { getDummyHash, hashPassword, randomToken, sha256, verifyPassword } from '../utils/crypto.js';
 import { AppError, badRequest, notConfigured, unauthorized } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
+import { audit, type ClientInfo } from './audit.js';
+
+export type { ClientInfo };
 
 export const MAX_FAILED_LOGINS = 5;
 export const LOCKOUT_MINUTES = 15;
 const RESET_TOKEN_TTL_MIN = 60;
-
-export interface ClientInfo {
-  ip?: string;
-  userAgent?: string;
-}
 
 export interface AccessTokenPayload {
   sub: string;
@@ -91,14 +89,6 @@ function prepareTokens(userId: string, companyId: string, familyId: string, clie
 
 /** Interactive transactions get explicit limits so a busy pool fails clearly instead of at Prisma's 5s default. */
 const TX_OPTS = { maxWait: 10_000, timeout: 15_000 };
-
-async function audit(action: string, data: { userId?: string; companyId?: string; meta?: Prisma.InputJsonValue }, client: ClientInfo) {
-  try {
-    await prisma.auditLog.create({ data: { action, userId: data.userId, companyId: data.companyId, meta: data.meta, ip: client.ip?.slice(0, 64), userAgent: client.userAgent?.slice(0, 255) } });
-  } catch (e) {
-    logger.error({ err: e, action }, 'audit log write failed');
-  }
-}
 
 const INVALID_CREDENTIALS = 'Incorrect email or password.';
 

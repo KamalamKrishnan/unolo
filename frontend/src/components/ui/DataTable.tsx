@@ -33,6 +33,8 @@ export interface DataTableProps<T> {
   data: T[];
   getRowId: (row: T) => string;
   loading?: boolean;
+  /** Showing previous rows while new ones load (e.g. after a filter change). */
+  refreshing?: boolean;
   error?: unknown;
   onRetry?: () => void;
   /** Server-side pagination. Omit for client-side pagination over `data`. */
@@ -70,6 +72,7 @@ export function DataTable<T>({
   data,
   getRowId,
   loading,
+  refreshing,
   error,
   onRetry,
   pagination,
@@ -202,8 +205,8 @@ export function DataTable<T>({
         </div>
       )}
 
-      <div role="region" aria-label={`${caption} (scrollable)`} tabIndex={0} className="scrollbar-thin min-w-0 overflow-auto" style={{ maxHeight }}>
-        <table className="w-full border-collapse text-left">
+      <div role="region" aria-label={`${caption} (scrollable)`} tabIndex={0} className="scrollbar-thin relative min-w-0 overflow-auto" style={{ maxHeight }}>
+        <table aria-busy={loading || refreshing || undefined} className={cn('w-full border-collapse text-left transition-opacity', refreshing && !loading && 'opacity-60')}>
           <caption className="sr-only">{caption}</caption>
           <thead className="sticky top-0 z-10 bg-white">
             {table.getHeaderGroups().map((hg) => (
