@@ -157,6 +157,7 @@ export function TaskTemplatesSettingsPage() {
         </div>
       </div>
       <DataTable
+        pageSize={50}
         caption="Task templates"
         columns={columns}
         data={q.data ?? []}

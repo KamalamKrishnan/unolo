@@ -294,7 +294,7 @@ export function SiteTypesSettingsPage() {
         }
       >
         <div className="p-2">
-          <DataTable caption="Site types" columns={columns} data={q.data ?? []} getRowId={(r) => r.id} loading={q.isPending} error={q.error} onRetry={() => void q.refetch()} emptyTitle="No site types yet" />
+          <DataTable caption="Site types" pageSize={50} columns={columns} data={q.data ?? []} getRowId={(r) => r.id} loading={q.isPending} error={q.error} onRetry={() => void q.refetch()} emptyTitle="No site types yet" />
         </div>
       </SettingsCard>
       <Modal
@@ -472,7 +472,7 @@ export function ExpenseSettingsPage() {
         }
       >
         <div className="p-2">
-          <DataTable caption="Expense categories" columns={columns} data={q.data ?? []} getRowId={(r) => r.id} loading={q.isPending} error={q.error} onRetry={() => void q.refetch()} emptyTitle="No categories yet" />
+          <DataTable caption="Expense categories" pageSize={50} columns={columns} data={q.data ?? []} getRowId={(r) => r.id} loading={q.isPending} error={q.error} onRetry={() => void q.refetch()} emptyTitle="No categories yet" />
         </div>
       </SettingsCard>
       <ExpenseCategoryModal category={editing ?? null} open={editing !== undefined} onClose={() => setEditing(undefined)} />
@@ -655,7 +655,7 @@ export function ApiTokensSettingsPage() {
         }
       >
         <div className="p-2">
-          <DataTable caption="API access tokens" columns={columns} data={q.data ?? []} getRowId={(r) => r.id} loading={q.isPending} error={q.error} onRetry={() => void q.refetch()} emptyTitle="No keys yet" />
+          <DataTable pageSize={50} caption="API access tokens" columns={columns} data={q.data ?? []} getRowId={(r) => r.id} loading={q.isPending} error={q.error} onRetry={() => void q.refetch()} emptyTitle="No keys yet" />
         </div>
       </SettingsCard>
       <NewKeyModal open={creating} onClose={() => setCreating(false)} />

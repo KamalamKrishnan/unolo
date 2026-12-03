@@ -86,7 +86,8 @@ This development machine has 7.7 GB RAM with about 0.5 GB free during test runs.
 - [ ] Organization, second pass: employee CSV import (bulk upload), Org Hierarchy chart view for admins, Work Location / Leave & Holidays / Custom Fields sections of the employee form (need Sites, leave policies and custom fields)
 - [x] **Settings, first set** (2026-12-03, branch `stage-5-settings`). Details below
 - [ ] Settings, remaining: Attendance, Location Tracking, Odometer, Client Templates, Orders, Communication Rules, Compliance, Integrations (each needs its module first); SMS stays "not configured"
-- [ ] Attendance (overview, shifts, muster, regularisation, punches)
+- [x] **Attendance** (2026-12-03, branch `stage-5-attendance`): overview, shifts, muster, roster, regularisation, punches. Details below
+- [ ] Attendance, second pass: Settings → Attendance rules (late marks via grace period, auto sign-out, punch restrictions), `L` from approved leaves (needs Leaves), punch photos and map (needs the mobile app / Dashboard map), bulk roster upload
 - [ ] Dashboard (overview, live location, timeline, card view)
 - [ ] Leaves
 - [ ] Tasks
@@ -157,6 +158,65 @@ This development machine has 7.7 GB RAM with about 0.5 GB free during test runs.
 ### Settings: verified
 - API: 10 integration tests (timezone and currency validation, logo bytes, size and pixels, module lock and blocking, custom-field rules and employee value validation, inactive values kept, site types, expense limits and toggles, leave rules and in-use protection, holiday-plan cascade, template validation, API-key read-only scope, revocation, header precedence, Marketing Person 403)
 - Browser (desktop, 10 tests): timezone change and restore, logo upload/remove and an oversized file rejected, module off hides nav and blocks the URL, custom field shown on the employee form, site-type validation, expense limits and toggle, leave type and policy, task template builder, API key shown once then revoked
+
+### Attendance: what was built
+- **Data model:** migration `attendance`. Adds:
+  - Shift (start/end, grace, one default)
+  - EmployeeWeeklyShift (7-day pattern, `null` = weekly off)
+  - RosterEntry (date-specific shift or off)
+  - PunchEvent (IN/OUT with source, location, site and photo URL)
+  - AttendanceOverride (admin mark or approved regularisation)
+  - RegularisationRequest
+- **Attendance engine** (`backend/src/services/attendance/engine.ts`): computes each employee-day from roster, weekly pattern, default shift, holiday plan, punches and overrides. It loads a whole page of employee-days in six queries. All days are local days in the company timezone (DST-safe helpers in `utils/dates.ts`). The rules are in [API_DOCUMENTATION.md](API_DOCUMENTATION.md#how-a-days-status-is-computed).
+- **Data scope:** every attendance query goes through one scope function. Admins see the company; a Marketing Person sees their own record plus their reports. Calendar views list active employees only.
+- **API:** overview, shifts, weekly patterns, roster, muster, admin marking, CSV export, punches, regularisation (request, approve or reject, cancel) and a scoped employee picker. All changes are audited.
+- **Device simulator:** `POST /attendance/device/punch` stands in for the mobile app, so punches can be produced without a phone.
+  - It is off unless `ENABLE_DEVICE_SIMULATOR=true`, and the server refuses to start with it in production.
+  - The Punches page shows the "Simulate punch" button only when the server reports it is enabled.
+  - It is on for tests and E2E. For local development add `ENABLE_DEVICE_SIMULATOR=true` to `backend/.env` yourself; the existing file was not changed.
+- **Frontend (six tabs):**
+  - **Overview:** real-time gauge with punched in/out, not marked and off duty; daily attendance stacked bars; average working hours line; off-duty table; live status table with filters. It refreshes every minute.
+  - **Shifts:** shift chips with edit/delete; weekly grid Monday–Sunday with per-row edit and bulk "Assign weekly shifts".
+  - **Attendance Muster:** sticky employee column, P/A/HD/WO/PH/L/NR chips with corner markers (pending, approved regularisation, admin), legend, totals, per-cell mark menu, Mass Action (select cells → mark or clear), CSV download, date range up to 31 days in the URL.
+  - **Roster:** grid with per-cell shift menu ("Use weekly pattern" resets a cell) and "Add Roster" for many employees over a date range.
+  - **Regularisation Request:** status tabs, reference columns, approve/reject (with reason)/cancel, and a request modal. Admins pick the employee; a Marketing Person requests for themselves.
+  - **Attendance Punches:** reference columns, type and date filters, simulator.
+- **Shared pieces:** `components/attendance` (company-timezone dates, URL-synced range control, team filter, status chips and legend, `CalendarGrid`). The CSV-escaping helper moved to `utils/csv.ts`, and file downloads moved to `downloadFile` in the API client (now with refresh-and-retry), shared by the employee and muster exports.
+- **Seed:** 3 shifts (General default, Early, Late), weekly patterns for two-thirds of the employees, and 30 days of synthetic punches (fixed pseudo-random times, made-up "Demo Site" addresses and jittered coordinates). Punches are regenerated relative to today on each seed run. Also seeded: two pending regularisation requests and one approved request for the first Marketing Person.
+
+### Attendance: issues found and fixed during verification
+- Deactivated employees showed as Absent every day. Calendar views now list active employees only; punch and request history still includes them.
+- The default shift showed "0 employees" although every employee without a weekly pattern works it. The count now includes them, and deleting the default reports that it is the default.
+- The team filter requested `/organization/options` for Marketing Persons (403s in the console). It now mounts only for users who may list teams.
+- The date-range control stretched across the whole toolbar.
+
+- Muster cells announced "Present…" while showing "P" (axe `label-content-name-mismatch`). Accessible names now start with the visible code.
+- Not attendance-specific: E2E data builds up across runs, so Settings lists passed 10 rows and newly created rows landed on page 2. Settings tables now show 50 per page, like Roles. The shell test that expected Attendance to be a placeholder now uses Leaves.
+
+### Attendance: verified
+- API: 9 integration tests covering:
+  - every day status, including roster, holiday plan, half day, today and future
+  - admin mark and clear; the future-date and 31-day limits
+  - default Sunday off; inactive employees excluded
+  - CSV with legend and formula guard
+  - shift rules (one default, implicit count, in-use and default delete protection)
+  - weekly patterns and roster reset
+  - Marketing Person scope and 403s
+  - simulator rules
+  - punches and overview totals
+  - regularisation request, approve into muster, reject reason, cancel, half day HD, duplicate and decided 409s
+- Plus 4 timezone-helper tests (backend) and 3 date-helper tests (frontend).
+- Browser, all three viewports (33 tests):
+  - muster cell mark and clear, and mass action
+  - add and delete a shift; save a weekly pattern
+  - roster weekly off and reset
+  - simulator punch shown in the list
+  - overview
+  - axe on Overview, Muster and Regularisation
+  - Marketing Person sees only their row and no admin controls
+  - Marketing Person requests, admin approves, and the muster shows the approved marker
+- Visual check as Admin and Marketing Person on desktop and mobile: no console errors, no failed requests, no horizontal overflow.
+- Full suites: shared 5, backend 59, frontend 39 unit tests. Playwright, full run: 175 passed and 4 failed; the 4 are described above and pass on re-run (shell + settings 86 of 89, then settings 30/30 after the page-size fix).
 
 ## Stage 7: Functional verification
 ## Stage 8: Visual refinement

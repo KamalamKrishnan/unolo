@@ -87,3 +87,26 @@ export const api = {
   patch: <T>(path: string, body: unknown) => apiRequest<T>(path, { method: 'PATCH', body }),
   delete: <T>(path: string) => apiRequest<T>(path, { method: 'DELETE' }),
 };
+
+/**
+ * Downloads a file from the API (session cookie auth, one refresh-and-retry on 401)
+ * and saves it under the server's Content-Disposition name.
+ */
+export async function downloadFile(path: string, fallbackName: string, retried = false): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch(BASE + path, { credentials: 'include' });
+  } catch {
+    throw new ApiError(0, 'NETWORK', 'Cannot reach the server. Check your connection and try again.');
+  }
+  if (res.status === 401 && !retried && (await refreshSession())) return downloadFile(path, fallbackName, true);
+  if (!res.ok) throw await toApiError(res);
+  const blob = await res.blob();
+  const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? fallbackName;
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
+}

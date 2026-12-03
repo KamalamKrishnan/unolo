@@ -34,7 +34,20 @@ const LeavesHolidaysSettingsPage = lazy(() => import('@/pages/settings/LeavesHol
 const TaskTemplatesSettingsPage = lazy(() => import('@/pages/settings/TaskTemplatesPages').then((m) => ({ default: m.TaskTemplatesSettingsPage })));
 const TaskTemplateBuilderPage = lazy(() => import('@/pages/settings/TaskTemplatesPages').then((m) => ({ default: m.TaskTemplateBuilderPage })));
 
+const AttendanceOverviewPage = lazy(() => import('@/pages/attendance/OverviewPage'));
+const ShiftsPage = lazy(() => import('@/pages/attendance/ShiftsPage'));
+const MusterPage = lazy(() => import('@/pages/attendance/MusterPage'));
+const RosterPage = lazy(() => import('@/pages/attendance/RosterPage'));
+const RegularisationPage = lazy(() => import('@/pages/attendance/RegularisationPage'));
+const PunchesPage = lazy(() => import('@/pages/attendance/PunchesPage'));
+
 const SCREENS: Record<string, () => ReactNode> = {
+  '/attendance': () => <AttendanceOverviewPage />,
+  '/attendance/shifts': () => <ShiftsPage />,
+  '/attendance/muster': () => <MusterPage />,
+  '/attendance/rosters': () => <RosterPage />,
+  '/attendance/regularisation': () => <RegularisationPage />,
+  '/attendance/punches': () => <PunchesPage />,
   '/settings': () => <AccountSettingsPage />,
   '/settings/modules': () => <ModulesSettingsPage />,
   '/settings/custom-fields': () => <CustomFieldsSettingsPage />,

@@ -25,6 +25,11 @@ const schema = z.object({
   LOGIN_RATE_LIMIT: z.coerce.number().int().min(1).default(20),
   /** Password-endpoint requests allowed per IP per 15 minutes. */
   SENSITIVE_RATE_LIMIT: z.coerce.number().int().min(1).default(10),
+  /** Enables POST /attendance/device/punch, a stand-in for the mobile app. Never in production. */
+  ENABLE_DEVICE_SIMULATOR: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
 });
 
 export type Env = z.infer<typeof schema>;
@@ -39,6 +44,7 @@ function load(): Env {
   if (env.NODE_ENV === 'production') {
     if (!env.COOKIE_SECURE) throw new Error('COOKIE_SECURE must be true in production');
     if (env.MAIL_TRANSPORT === 'log') throw new Error('MAIL_TRANSPORT=log is for development only');
+    if (env.ENABLE_DEVICE_SIMULATOR) throw new Error('ENABLE_DEVICE_SIMULATOR is for development only');
   }
   return env;
 }

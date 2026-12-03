@@ -17,7 +17,7 @@ import type {
   TeamDTO,
   TeamInput,
 } from '@fieldops/shared';
-import { api, ApiError } from './api';
+import { api, ApiError, downloadFile } from './api';
 
 /** Builds a query string, dropping empty values; arrays become comma lists. */
 export function toQuery(params: Record<string, string | number | string[] | undefined | null>) {
@@ -103,24 +103,4 @@ export const useSaveTeam = () => useOrgMutation(({ id, input }: { id?: string; i
 export const useDeleteTeam = () => useOrgMutation((id: string) => api.delete<void>(`/teams/${id}`));
 
 /** Downloads the employee CSV for the current filters (uses the session cookie). */
-export async function downloadEmployeesCsv(p: Omit<EmployeeListParams, 'page' | 'pageSize'>) {
-  const base = (import.meta.env.VITE_API_URL ?? '') + '/api/v1';
-  const res = await fetch(`${base}/employees/export.csv${toQuery({ ...p })}`, { credentials: 'include' });
-  if (!res.ok) {
-    let message = `Export failed (${res.status}).`;
-    try {
-      message = (await res.json()).error?.message ?? message;
-    } catch {
-      /* not JSON */
-    }
-    throw new ApiError(res.status, 'EXPORT_FAILED', message);
-  }
-  const blob = await res.blob();
-  const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'employees.csv';
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(url);
-}
+export const downloadEmployeesCsv = (p: Omit<EmployeeListParams, 'page' | 'pageSize'>) => downloadFile(`/employees/export.csv${toQuery({ ...p })}`, 'employees.csv');

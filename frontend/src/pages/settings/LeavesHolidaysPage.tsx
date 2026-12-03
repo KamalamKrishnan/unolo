@@ -140,7 +140,7 @@ function LeaveTypesStep() {
   return (
     <>
       <SectionBar title="Leave Type" count={q.data?.length} onAdd={() => setEditing(null)} />
-      <DataTable caption="Leave types" columns={columns} data={q.data ?? []} getRowId={(r) => r.id} loading={q.isPending} error={q.error} onRetry={() => void q.refetch()} emptyTitle="No leave types yet" />
+      <DataTable pageSize={50} caption="Leave types" columns={columns} data={q.data ?? []} getRowId={(r) => r.id} loading={q.isPending} error={q.error} onRetry={() => void q.refetch()} emptyTitle="No leave types yet" />
       <Modal
         open={editing !== undefined}
         onOpenChange={(o) => !o && setEditing(undefined)}
@@ -378,7 +378,7 @@ function LeavePoliciesStep({ approvalOnly }: { approvalOnly?: boolean }) {
       ) : (
         <SectionBar title="Leave Policy" count={q.data?.length} onAdd={() => setEditing(null)} />
       )}
-      <DataTable caption={approvalOnly ? 'Leave approval' : 'Leave policies'} columns={columns} data={q.data ?? []} getRowId={(r) => r.id} loading={q.isPending} error={q.error} onRetry={() => void q.refetch()} emptyTitle="No leave policies yet" />
+      <DataTable pageSize={50} caption={approvalOnly ? 'Leave approval' : 'Leave policies'} columns={columns} data={q.data ?? []} getRowId={(r) => r.id} loading={q.isPending} error={q.error} onRetry={() => void q.refetch()} emptyTitle="No leave policies yet" />
       {!approvalOnly && (
         <>
           <PolicyModal policy={editing ?? null} open={editing !== undefined} onClose={() => setEditing(undefined)} />
@@ -540,7 +540,7 @@ function HolidayPlansStep() {
   return (
     <>
       <SectionBar title="Holiday Plan" count={q.data?.length} onAdd={() => setEditing(null)} />
-      <DataTable caption="Holiday plans" columns={columns} data={q.data ?? []} getRowId={(r) => r.id} loading={q.isPending} error={q.error} onRetry={() => void q.refetch()} emptyTitle="No holiday plans yet" />
+      <DataTable pageSize={50} caption="Holiday plans" columns={columns} data={q.data ?? []} getRowId={(r) => r.id} loading={q.isPending} error={q.error} onRetry={() => void q.refetch()} emptyTitle="No holiday plans yet" />
       <Modal
         open={editing !== undefined}
         onOpenChange={(o) => !o && setEditing(undefined)}

@@ -5,6 +5,7 @@ import { validateCustomFieldValues } from '../settings/customFields.service.js';
 import type { z } from 'zod';
 import type { employeeListQuerySchema } from '@fieldops/shared';
 import { prisma } from '../../db.js';
+import { csvCell } from '../../utils/csv.js';
 import { AppError, notFound } from '../../utils/errors.js';
 import { audit, type ClientInfo } from '../audit.js';
 import { createInvite, unusablePasswordHash } from '../invites.js';
@@ -302,13 +303,6 @@ export async function bulkEmployees(companyId: string, input: EmployeeBulkInput,
 }
 
 /* ---------------- CSV export ---------------- */
-
-const csvCell = (v: unknown) => {
-  let s = v === null || v === undefined ? '' : String(v);
-  // Neutralise spreadsheet formulas (CSV injection). Plain phone numbers like "+91 98765 43210" are safe.
-  if (/^[=+\-@\t\r]/.test(s) && !/^\+?\d[\d\s-]*$/.test(s)) s = `'${s}`;
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-};
 
 export const EXPORT_LIMIT = 10_000;
 

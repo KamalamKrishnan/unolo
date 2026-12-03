@@ -6,6 +6,7 @@ import { loginLimiter, sensitiveLimiter, validateBody } from '../middleware/comm
 import { prisma } from '../db.js';
 import { organization } from './organization.js';
 import { settings } from './settings.js';
+import { attendance } from './attendance.js';
 
 export const api = Router();
 
@@ -36,3 +37,6 @@ api.use(organization);
 
 /* ---------- Settings ---------- */
 api.use(settings);
+
+/* ---------- Attendance ---------- */
+api.use(attendance);

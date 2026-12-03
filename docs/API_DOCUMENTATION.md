@@ -209,3 +209,53 @@ Send `Authorization: Bearer fo_live_…` with each request.
 - An `Authorization` header takes precedence over a session cookie.
 - Only a SHA-256 hash of the key is stored. `lastUsedAt` is updated at most once a minute.
 - Revocation takes effect on the very next request.
+
+## Attendance
+
+Every attendance query is limited to the employees the caller may see:
+- **All-scope roles** (Admin) see the whole company.
+- **Own-scope roles** (Marketing Person) see their own employee record plus anyone who reports to them.
+
+Calendar views (muster, roster, overview, weekly shifts, pickers) list **active** employees only. Punch and regularisation history also includes deactivated employees.
+
+All days are calendar days in the **company timezone** (Settings → Account). Dates are `YYYY-MM-DD`, times are `HH:MM` (24-hour), and stored instants are UTC.
+
+| Permission | Allows |
+|---|---|
+| `attendance:view` | Every `GET` below |
+| `attendance:create` | Raise or cancel a regularisation; device-simulator punches |
+| `attendance:edit` | Shifts, weekly patterns, roster, marking the muster |
+| `attendance:delete` | Deleting shifts |
+| `attendance:approve` | Approving or rejecting regularisations |
+| `attendance:export` | Muster CSV |
+
+List endpoints take `page` (from 0), `pageSize` (10/20/50/100), `search` (name or employee ID) and `teamId` (comma-separated). They return `{ data, total, page, pageSize }`.
+
+| Area | Endpoints | Rules |
+|---|---|---|
+| Config | `GET /attendance/config` → `{ deviceSimulator }` | Whether the development simulator is on |
+| Employee picker | `GET /attendance/employees?search=` → `[{ id, name, code, self }]` | Up to 500 active employees in scope. `self` marks the caller's own record |
+| Overview | `GET /attendance/overview?days=7..31&teamId=` | Today's totals (employees, punched in, punched out, not marked, off duty), the off-duty list, live status per employee, and a daily series (present, absent, weekly off, holiday, average hours) |
+| Shifts | `GET`, `POST`, `PUT /:id`, `DELETE /:id` on `/attendance/shifts` | `{ name ≤ 40, startTime, endTime ≠ startTime, graceMinutes 0–240, isDefault }`. An end time earlier than the start means the shift crosses midnight. Names are unique (case-insensitive), and there is exactly one default. `employeeCount` includes employees who use the default implicitly. Delete returns 409 for the default shift or a shift in use (weekly pattern or roster) |
+| Weekly shifts | `GET /attendance/weekly-shifts`; `PUT` `{ employeeIds[], pattern[7] }` | `pattern[weekday]` (0 = Sunday) is a shift id, or `null` for a weekly off. Without a pattern, an employee works the default shift Monday–Saturday |
+| Roster | `GET /attendance/roster?from&to` (≤ 31 days); `PUT` `{ entries: [{ employeeId, date, shiftId }] }` (≤ 2000) | `shiftId`: a shift id, `null` (weekly off), or `"pattern"` to remove the date-specific entry. Cells report `source: roster \| weekly` |
+| Muster | `GET /attendance/muster?from&to` (≤ 31 days) | Per employee and day: `{ status, override, pendingRequest, firstIn, lastOut }` plus totals |
+| Mark | `POST /attendance/muster/mark` `{ entries[], status: P\|A\|WO\|PH\|HD\|clear, note? }` | Admin override. `clear` restores the computed status. Future dates and days before joining are rejected (400) |
+| Export | `GET /attendance/muster/export.csv?from&to` | CSV of up to 2000 employees with totals and a legend. Formula-injection safe |
+| Punches | `GET /attendance/punches?from&to` (≤ 93 days) `&type=IN\|OUT\|all` | Newest first, with the local date and time, source, address, site, coordinates and photo URL |
+| Device simulator | `POST /attendance/device/punch` `{ employeeId, type, occurredAt?, lat?, lng?, address?, siteName? }` | **404 unless `ENABLE_DEVICE_SIMULATOR=true`** (startup refuses it in production). Own-scope users may punch only for themselves. Punches alternate IN → OUT within a day (otherwise 409) and can't be in the future |
+| Regularisation | `GET /attendance/regularisations?status=pending\|approved\|rejected\|cancelled\|all` | Each item has `canDecide`, `canCancel` and `pendingWith` (the reporting manager) |
+| | `POST /attendance/regularisations` `{ employeeId?, date, session: full\|first_half\|second_half, inTime < outTime, reason }` | Own-scope users always request for themselves (another `employeeId` → 403). The date must be within the last 60 days, not in the future and not before joining. Only one pending request per day (409) |
+| | `POST /:id/decision` `{ decision: approve\|reject, rejectReason? }` | Rejecting needs a reason. Allowed for all-scope approvers, or the employee's reporting manager; never for your own request. Approving writes the day into the muster: a full day becomes `P` and a half session `HD`, with the requested times. A request that is already decided → 409 |
+| | `POST /:id/cancel` | The person who raised the request, or the employee, while it is pending |
+
+### How a day's status is computed
+The first rule that applies wins:
+1. A future day, or a day before the joining date, is `-`.
+2. An admin or regularisation override.
+3. A non-optional holiday in the employee's holiday plan is `PH`.
+4. The scheduled shift comes from the roster entry, then the weekly pattern, then the default (Sunday off). On a day with no shift, punches make it `P` and otherwise it is `WO`.
+5. Any punch-in makes it `P`. A finished day (last punch is OUT) with less than half the shift worked is `HD`.
+6. No punches: `NR` (no record) today, `A` for past days.
+
+`L` (on leave) is reserved for the Leaves module.

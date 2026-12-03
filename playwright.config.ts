@@ -43,6 +43,7 @@ export default defineConfig({
         ACCESS_TOKEN_TTL_MIN: '60',
         CORS_ORIGINS: `http://localhost:${WEB_PORT}`,
         LOGIN_RATE_LIMIT: '1000',
+        ENABLE_DEVICE_SIMULATOR: 'true',
         SENSITIVE_RATE_LIMIT: '1000',
         MAIL_TRANSPORT: 'log',
         SEED_PASSWORD: E2E_PASSWORD,

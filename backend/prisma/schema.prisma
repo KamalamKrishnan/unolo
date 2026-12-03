@@ -28,21 +28,24 @@ model Company {
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
-  roles             Role[]
-  users             User[]
-  auditLogs         AuditLog[]
-  teams             Team[]
-  designations      Designation[]
-  employees         Employee[]
-  customFields      CustomField[]
-  siteTypes         SiteType[]
-  expenseCategories ExpenseCategory[]
-  leaveTypes        LeaveType[]
-  leavePolicies     LeavePolicy[]
-  holidays          Holiday[]
-  holidayPlans      HolidayPlan[]
-  taskTemplates     TaskTemplate[]
-  apiKeys           ApiKey[]
+  roles                  Role[]
+  users                  User[]
+  auditLogs              AuditLog[]
+  teams                  Team[]
+  designations           Designation[]
+  employees              Employee[]
+  customFields           CustomField[]
+  siteTypes              SiteType[]
+  expenseCategories      ExpenseCategory[]
+  leaveTypes             LeaveType[]
+  leavePolicies          LeavePolicy[]
+  holidays               Holiday[]
+  holidayPlans           HolidayPlan[]
+  taskTemplates          TaskTemplate[]
+  apiKeys                ApiKey[]
+  shifts                 Shift[]
+  punches                PunchEvent[]
+  regularisationRequests RegularisationRequest[]
 }
 
 /// Permission set. Built-in roles have a fixed `key`; custom roles have key = null.
@@ -170,13 +173,18 @@ model Employee {
   updatedAt          DateTime  @updatedAt
   deletedAt          DateTime?
 
-  company          Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  user             User?        @relation("EmployeeLogin", fields: [userId], references: [id], onDelete: SetNull)
-  team             Team?        @relation(fields: [teamId], references: [id], onDelete: SetNull)
-  designation      Designation? @relation(fields: [designationId], references: [id], onDelete: SetNull)
-  reportingManager User?        @relation("EmployeeManager", fields: [reportingManagerId], references: [id], onDelete: SetNull)
-  leavePolicy      LeavePolicy? @relation(fields: [leavePolicyId], references: [id], onDelete: SetNull)
-  holidayPlan      HolidayPlan? @relation(fields: [holidayPlanId], references: [id], onDelete: SetNull)
+  company                Company                 @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user                   User?                   @relation("EmployeeLogin", fields: [userId], references: [id], onDelete: SetNull)
+  team                   Team?                   @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  designation            Designation?            @relation(fields: [designationId], references: [id], onDelete: SetNull)
+  reportingManager       User?                   @relation("EmployeeManager", fields: [reportingManagerId], references: [id], onDelete: SetNull)
+  leavePolicy            LeavePolicy?            @relation(fields: [leavePolicyId], references: [id], onDelete: SetNull)
+  holidayPlan            HolidayPlan?            @relation(fields: [holidayPlanId], references: [id], onDelete: SetNull)
+  weeklyShifts           EmployeeWeeklyShift[]
+  rosterEntries          RosterEntry[]
+  punches                PunchEvent[]
+  attendanceOverrides    AttendanceOverride[]
+  regularisationRequests RegularisationRequest[]
 
   @@index([companyId, deletedAt])
   @@index([teamId])
@@ -424,4 +432,132 @@ model ApiKey {
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@index([companyId])
+}
+
+// ------------------------------------------------------------------
+// Attendance
+// ------------------------------------------------------------------
+
+model Shift {
+  id           String   @id @default(uuid()) @db.Uuid
+  companyId    String   @db.Uuid
+  name         String   @db.VarChar(40)
+  /// Local times in the company timezone, "HH:MM" (24h). end < start means the shift crosses midnight.
+  startTime    String   @db.VarChar(5)
+  endTime      String   @db.VarChar(5)
+  /// Minutes after start before a punch-in counts as late.
+  graceMinutes Int      @default(0)
+  /// New employees get the default shift Monday–Saturday.
+  isDefault    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  company       Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  weekly        EmployeeWeeklyShift[]
+  rosterEntries RosterEntry[]
+
+  @@unique([companyId, name])
+}
+
+/// Weekly pattern: for each weekday (0 = Sunday … 6 = Saturday) a shift, or null for a weekly off.
+model EmployeeWeeklyShift {
+  employeeId String  @db.Uuid
+  weekday    Int
+  shiftId    String? @db.Uuid
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  shift    Shift?   @relation(fields: [shiftId], references: [id], onDelete: Restrict)
+
+  @@id([employeeId, weekday])
+  @@index([shiftId])
+}
+
+/// Date-specific schedule that overrides the weekly pattern. shiftId null = weekly off on that date.
+model RosterEntry {
+  id         String   @id @default(uuid()) @db.Uuid
+  employeeId String   @db.Uuid
+  date       DateTime @db.Date
+  shiftId    String?  @db.Uuid
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  shift    Shift?   @relation(fields: [shiftId], references: [id], onDelete: Restrict)
+
+  @@unique([employeeId, date])
+  @@index([date])
+}
+
+/// A punch from the mobile app (or the development device simulator).
+model PunchEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  companyId  String   @db.Uuid
+  employeeId String   @db.Uuid
+  /// IN | OUT
+  type       String   @db.VarChar(3)
+  occurredAt DateTime
+  /// mobile | manual | simulator
+  source     String   @default("mobile") @db.VarChar(12)
+  lat        Float?
+  lng        Float?
+  address    String?  @db.VarChar(255)
+  siteName   String?  @db.VarChar(80)
+  photoUrl   String?  @db.VarChar(255)
+  createdAt  DateTime @default(now())
+
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, occurredAt])
+  @@index([employeeId, occurredAt])
+}
+
+/// A day's status set by an admin (muster mass action) or by an approved regularisation.
+model AttendanceOverride {
+  id         String   @id @default(uuid()) @db.Uuid
+  employeeId String   @db.Uuid
+  date       DateTime @db.Date
+  /// P | A | WO | PH | HD
+  status     String   @db.VarChar(3)
+  /// admin | regularisation
+  source     String   @db.VarChar(16)
+  /// Corrected times from a regularisation (local "HH:MM").
+  inTime     String?  @db.VarChar(5)
+  outTime    String?  @db.VarChar(5)
+  note       String?  @db.VarChar(255)
+  setById    String?  @db.Uuid
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, date])
+  @@index([date])
+}
+
+model RegularisationRequest {
+  id            String    @id @default(uuid()) @db.Uuid
+  companyId     String    @db.Uuid
+  employeeId    String    @db.Uuid
+  date          DateTime  @db.Date
+  /// full | first_half | second_half
+  session       String    @default("full") @db.VarChar(12)
+  /// Requested local times "HH:MM"
+  inTime        String    @db.VarChar(5)
+  outTime       String    @db.VarChar(5)
+  reason        String    @db.VarChar(255)
+  /// pending | approved | rejected | cancelled
+  status        String    @default("pending") @db.VarChar(10)
+  rejectReason  String?   @db.VarChar(255)
+  submittedById String?   @db.Uuid
+  decidedById   String?   @db.Uuid
+  decidedAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, status, createdAt])
+  @@index([employeeId, date])
 }

@@ -18,6 +18,7 @@ export default defineConfig({
       CORS_ORIGINS: 'http://localhost:5173',
       MAIL_TRANSPORT: 'log',
       LOGIN_RATE_LIMIT: '1000',
+      ENABLE_DEVICE_SIMULATOR: 'true',
     },
   },
 });
