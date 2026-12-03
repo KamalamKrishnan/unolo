@@ -1,0 +1,69 @@
+# User Workflows
+
+Actors: **Owner/Admin** (full access), **Manager admin** (role-limited, sees own reportees), **Field employee** (uses mobile app; in this project represented by seeded data and a small simulated-device API).
+
+Steps marked (I) are interpreted — the reference UI was seen but the action was not executed.
+
+## W1. Sign in and monitor the day
+1. Open app → redirected to `/login?redirect=/`.
+2. Enter email + password → Login → land on Dashboard Overview.
+3. Read Real Time Status (punched in/out), Staffing Strength, Teamwise Attendance.
+4. Filter Employees table by status, search by name.
+5. Switch to **Live Location** → filter by battery/GPS → click an employee's **Timeline** → Timeline tab opens for that employee and today.
+6. In Timeline, step dates with ‹ ›, Apply; read metrics and stop list; map shows route.
+
+## W2. Onboard an employee
+1. Organization → Employees → **+ Add** → `/organization/field_executive/create`.
+2. Fill Basic Details (first/last name, phone with country code, email, reporting manager; optional internal ID). Validation: required fields, max lengths 45/45/60.
+3. Next → Additional Details / Work Location / Leave & Holidays / Custom Fields (I).
+4. Save → toast → returns to list; new row visible; count increments (I).
+5. Edit: click row → same form pre-filled (I). Delete: select rows → Delete → confirm (I).
+
+## W3. Manage org structure
+- Teams → Add team (name) → appears in list; assign employees via employee form.
+- Designation → Add.
+- Roles → Add role with description and permissions (I).
+- Admins → Add admin (name, email, role, reports-to, visibility) (I).
+
+## W4. Attendance administration
+1. Attendance → Shifts → Add Shift (name, start, end) (I); assign shift per weekday per employee.
+2. Attendance Muster → choose date range → read per-day codes and totals → Legend.
+3. Mass Action → select cells/rows → Mark Present/Absent/WO/PH → muster updates with "Admin Override" marker (I).
+4. Regularisation Request → review → Approve/Reject (with reason) (I) → muster reflects approval.
+5. Attendance Punches → audit raw punch events.
+6. Download muster CSV.
+
+## W5. Leave administration
+1. Settings → Leaves & Holidays → Create Leave Type → define Leave Policy → Approval flow (I).
+2. Holidays → create holidays → group into Holiday Plan → assign plan to employees.
+3. Leaves → Leave Requests → approve/reject (I) → balance updates → notification created.
+4. Leave Balance → Adjust leave balance (I) → transaction recorded → View transactions.
+
+## W6. Tasks
+1. Settings → Tasks → Create Task Template → add sections and fields (Text, Number, Date, Dropdown…) → Save.
+2. Tasks → Tasks Management → New Task → choose template, employee, client, schedule (I).
+3. Reschedule / Reassign / Delete selected tasks (I).
+4. Tasks Overview shows completion analytics.
+
+## W7. Clients & sites
+1. Clients & Sites → Clients → Create Clients → drawer form (name, contact, address with map pin, category…) → Save (I).
+2. Filter drawer → filter by fields → Apply; Save Filter (P2).
+3. Sites → Add Site → page with map + details → SAVE (I).
+4. Settings → Site Types → Add Site Type (3–50 chars).
+
+## W8. Orders & expenses
+1. Order → Products → Add product (SKU name, ID, price, tax, discount).
+2. Orders list shows orders (from field), totals; filter.
+3. Expenses → Expense Requests → approve/reject claim (I) → Overview KPIs change.
+4. Settings → Expense → Create Category with limits; toggle status / advances.
+
+## W9. Reports
+1. Reports → Download Reports → click a card (e.g. Attendance Details) → choose date range, employees/teams → Download → CSV/XLSX file (I).
+2. Schedule Reports → ADD → report, frequency, recipients (I).
+
+## W10. Account & platform settings
+1. Settings → Account → change timezone/currency → auto-save toast (I); upload logo; Change Password modal.
+2. Settings → Modules → toggle a module → its sidebar item hides/shows.
+3. Settings → API Access Tokens → Create New Key (name, module permissions) → token shown once → Revoke.
+4. Header bell → notifications list → category filter → mark read.
+5. Account button → drawer → Log out → back to login.

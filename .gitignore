@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+test-results/
+playwright-report/
+e2e/screenshots/
+uploads/
+*.log
+.DS_Store
+e2e/.auth/
+*.tsbuildinfo

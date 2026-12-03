@@ -1,0 +1,69 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Defaults; overwritten at boot from src/config/brand.ts */
+:root {
+  --color-primary: 37 99 235;
+  --color-primary-hover: 29 78 216;
+  --color-nav-active: 21 101 192;
+  --color-nav-active-bg: 229 231 235;
+  --color-canvas: 232 234 237;
+  --color-auth-hero: 26 75 255;
+  --color-account-header: 15 33 71;
+  color-scheme: light;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    @apply bg-canvas font-sans text-sm text-ink antialiased;
+  }
+  /* Visible keyboard focus everywhere; mouse focus stays quiet. */
+  :focus-visible {
+    outline: 2px solid rgb(var(--color-primary) / 0.6);
+    outline-offset: 2px;
+  }
+  input[type='checkbox'],
+  input[type='radio'] {
+    accent-color: rgb(var(--color-primary));
+  }
+}
+
+@layer components {
+  .skeleton {
+    background: linear-gradient(90deg, #e5e7eb 0px, #f3f4f6 160px, #e5e7eb 320px);
+    background-size: 800px 100%;
+    @apply animate-shimmer rounded;
+  }
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: #d1d5db transparent;
+  }
+}
+
+/* react-day-picker theme */
+.rdp-root {
+  --rdp-accent-color: rgb(var(--color-primary));
+  --rdp-accent-background-color: rgb(var(--color-primary) / 0.1);
+  --rdp-day-height: 36px;
+  --rdp-day-width: 36px;
+  --rdp-day_button-height: 34px;
+  --rdp-day_button-width: 34px;
+  --rdp-range_middle-background-color: rgb(var(--color-primary) / 0.1);
+  font-size: 13px;
+}
+
+/* Leaflet: keep map below app overlays (drawers/modals use z-50) */
+.leaflet-container {
+  font-family: inherit;
+  z-index: 0;
+}
+.fo-marker {
+  background: transparent;
+  border: 0;
+}

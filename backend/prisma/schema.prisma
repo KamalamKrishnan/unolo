@@ -1,0 +1,130 @@
+// FieldOps database schema.
+// Stage 4 covers tenancy, identity and sessions. Business entities are added module by module (Stage 5+).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// A customer workspace. Every business table carries companyId.
+model Company {
+  id             String   @id @default(uuid()) @db.Uuid
+  name           String   @db.VarChar(120)
+  plan           String   @default("Standard") @db.VarChar(40)
+  timezone       String   @default("Asia/Kolkata") @db.VarChar(64)
+  currency       String   @default("INR") @db.Char(3)
+  /// Module keys shown in navigation (Settings → Modules).
+  enabledModules String[] @default([])
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  roles     Role[]
+  users     User[]
+  auditLogs AuditLog[]
+}
+
+/// Permission set. Built-in roles have a fixed `key`; custom roles have key = null.
+model Role {
+  id          String   @id @default(uuid()) @db.Uuid
+  companyId   String   @db.Uuid
+  key         String?  @db.VarChar(40)
+  name        String   @db.VarChar(60)
+  description String?  @db.VarChar(255)
+  /// Permission keys from packages/shared/src/permissions.ts, e.g. "orders:create".
+  permissions String[]
+  /// "all" = whole company, "own" = own and reportees' records.
+  scope       String   @default("own") @db.VarChar(10)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  users   User[]
+
+  @@unique([companyId, key])
+  @@unique([companyId, name])
+}
+
+/// Anyone who can sign in to the panel (admins and marketing persons).
+model User {
+  id                String    @id @default(uuid()) @db.Uuid
+  companyId         String    @db.Uuid
+  roleId            String    @db.Uuid
+  email             String    @db.VarChar(254)
+  /// Lower-cased copy for case-insensitive login and uniqueness.
+  emailNormalized   String    @unique @db.VarChar(254)
+  name              String    @db.VarChar(120)
+  /// scrypt$N$r$p$salt$hash (see src/utils/crypto.ts)
+  passwordHash      String    @db.VarChar(255)
+  active            Boolean   @default(true)
+  failedLoginCount  Int       @default(0)
+  lockedUntil       DateTime?
+  lastLoginAt       DateTime?
+  passwordChangedAt DateTime  @default(now())
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  deletedAt         DateTime?
+
+  company             Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  role                Role                 @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  refreshTokens       RefreshToken[]
+  passwordResetTokens PasswordResetToken[]
+  auditLogs           AuditLog[]
+
+  @@index([companyId])
+  @@index([roleId])
+}
+
+/// Rotating refresh tokens. Only a SHA-256 hash is stored.
+model RefreshToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  tokenHash  String    @unique @db.Char(64)
+  /// Tokens issued from the same login share a family; reuse of a rotated token revokes the family.
+  familyId   String    @db.Uuid
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  replacedBy String?   @db.Uuid
+  userAgent  String?   @db.VarChar(255)
+  ip         String?   @db.VarChar(64)
+  createdAt  DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique @db.Char(64)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// Security-relevant events (logins, password changes). Never stores secrets.
+model AuditLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String?  @db.Uuid
+  userId    String?  @db.Uuid
+  action    String   @db.VarChar(60)
+  ip        String?  @db.VarChar(64)
+  userAgent String?  @db.VarChar(255)
+  meta      Json?
+  createdAt DateTime @default(now())
+
+  company Company? @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user    User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, createdAt])
+  @@index([userId, createdAt])
+}

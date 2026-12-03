@@ -1,0 +1,44 @@
+import { z } from 'zod';
+
+/** All configuration comes from environment variables, validated once at startup. */
+const schema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().positive().default(4000),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  DATABASE_URL: z.string().url(),
+  JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
+  ACCESS_TOKEN_TTL_MIN: z.coerce.number().int().min(1).max(120).default(15),
+  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(7),
+  CORS_ORIGINS: z
+    .string()
+    .default('http://localhost:5173')
+    .transform((s) => s.split(',').map((o) => o.trim()).filter(Boolean)),
+  COOKIE_SECURE: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  /** Number of reverse proxies in front of the API (for correct client IPs in rate limiting). */
+  TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+  MAIL_TRANSPORT: z.enum(['log', '']).default(''),
+  APP_URL: z.string().url().default('http://localhost:5173'),
+  /** Login attempts allowed per IP per 15 minutes. */
+  LOGIN_RATE_LIMIT: z.coerce.number().int().min(1).default(20),
+});
+
+export type Env = z.infer<typeof schema>;
+
+function load(): Env {
+  const parsed = schema.safeParse(process.env);
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((i) => `  ${i.path.join('.')}: ${i.message}`).join('\n');
+    throw new Error(`Invalid environment configuration:\n${issues}`);
+  }
+  const env = parsed.data;
+  if (env.NODE_ENV === 'production') {
+    if (!env.COOKIE_SECURE) throw new Error('COOKIE_SECURE must be true in production');
+    if (env.MAIL_TRANSPORT === 'log') throw new Error('MAIL_TRANSPORT=log is for development only');
+  }
+  return env;
+}
+
+export const env = load();
