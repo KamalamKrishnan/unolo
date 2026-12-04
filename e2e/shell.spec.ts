@@ -29,10 +29,10 @@ test.describe('application shell', () => {
   });
 
   test('module tabs change route and show planned-screen state', async ({ page }) => {
-    await page.goto('/leaves');
-    await page.getByRole('navigation', { name: 'Leaves sections' }).getByRole('link', { name: 'Leave Balance' }).click();
-    await expect(page).toHaveURL(/\/leaves\/balance$/);
-    await expect(page.getByText('Leave Balance is not built yet')).toBeVisible();
+    await page.goto('/tasks');
+    await page.getByRole('navigation', { name: 'Tasks sections' }).getByRole('link', { name: 'Routes' }).click();
+    await expect(page).toHaveURL(/\/tasks\/routes$/);
+    await expect(page.getByText('Routes is not built yet')).toBeVisible();
   });
 
   test('settings swaps the sidebar and back link returns', async ({ page }) => {

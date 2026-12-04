@@ -36,9 +36,9 @@ export async function overview(auth: AuthContext, q: { days: number; teamId: str
       const state = r.openIn ? 'in' : r.lastPunchType === 'OUT' ? 'out' : 'none';
       if (state === 'in') totals.punchedIn++;
       else if (state === 'out') totals.punchedOut++;
-      if (state === 'none' && (r.status === 'WO' || r.status === 'PH')) {
+      if (state === 'none' && (r.status === 'WO' || r.status === 'PH' || r.status === 'L')) {
         totals.offDuty++;
-        offDuty.push({ employee: ref, team, reason: r.status === 'WO' ? 'Weekly Off' : 'Public Holiday' });
+        offDuty.push({ employee: ref, team, reason: r.status === 'WO' ? 'Weekly Off' : r.status === 'PH' ? 'Public Holiday' : 'On Leave' });
       } else if (state === 'none' && (r.status === 'NR' || r.status === 'A')) totals.notMarked++;
       liveStatus.push({ employee: ref, team, state, firstIn: r.firstIn, lastOut: r.lastOut, lastAddress: r.lastAddress });
     });

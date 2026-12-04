@@ -46,7 +46,7 @@ export default function AttendanceOverviewPage() {
     () => [
       { id: 'employee', accessorFn: (r) => r.employee.name, header: 'Employee', cell: ({ row }) => <EmployeeCell name={row.original.employee.name} code={row.original.employee.code} /> },
       { id: 'team', accessorFn: (r) => r.team ?? '', header: 'Team Name', cell: ({ row }) => row.original.team ?? '—' },
-      { id: 'reason', accessorFn: (r) => r.reason, header: 'Status', cell: ({ row }) => <Badge tone={row.original.reason === 'Public Holiday' ? 'info' : 'neutral'}>{row.original.reason}</Badge> },
+      { id: 'reason', accessorFn: (r) => r.reason, header: 'Status', cell: ({ row }) => <Badge tone={row.original.reason === 'Public Holiday' ? 'info' : row.original.reason === 'On Leave' ? 'violet' : 'neutral'}>{row.original.reason}</Badge> },
     ],
     [],
   );

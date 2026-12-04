@@ -40,6 +40,10 @@ const MusterPage = lazy(() => import('@/pages/attendance/MusterPage'));
 const RosterPage = lazy(() => import('@/pages/attendance/RosterPage'));
 const RegularisationPage = lazy(() => import('@/pages/attendance/RegularisationPage'));
 const PunchesPage = lazy(() => import('@/pages/attendance/PunchesPage'));
+const LeaveOverviewPage = lazy(() => import('@/pages/leaves/OverviewPage'));
+const LeaveRequestsPage = lazy(() => import('@/pages/leaves/RequestsPage'));
+const LeaveBalancePage = lazy(() => import('@/pages/leaves/BalancePage'));
+const CompOffPage = lazy(() => import('@/pages/leaves/CompOffPage'));
 
 const SCREENS: Record<string, () => ReactNode> = {
   '/attendance': () => <AttendanceOverviewPage />,
@@ -48,6 +52,10 @@ const SCREENS: Record<string, () => ReactNode> = {
   '/attendance/rosters': () => <RosterPage />,
   '/attendance/regularisation': () => <RegularisationPage />,
   '/attendance/punches': () => <PunchesPage />,
+  '/leaves': () => <LeaveOverviewPage />,
+  '/leaves/requests': () => <LeaveRequestsPage />,
+  '/leaves/balance': () => <LeaveBalancePage />,
+  '/leaves/comp-off': () => <CompOffPage />,
   '/settings': () => <AccountSettingsPage />,
   '/settings/modules': () => <ModulesSettingsPage />,
   '/settings/custom-fields': () => <CustomFieldsSettingsPage />,

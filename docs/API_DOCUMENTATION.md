@@ -255,7 +255,59 @@ The first rule that applies wins:
 2. An admin or regularisation override.
 3. A non-optional holiday in the employee's holiday plan is `PH`.
 4. The scheduled shift comes from the roster entry, then the weekly pattern, then the default (Sunday off). On a day with no shift, punches make it `P` and otherwise it is `WO`.
-5. Any punch-in makes it `P`. A finished day (last punch is OUT) with less than half the shift worked is `HD`.
-6. No punches: `NR` (no record) today, `A` for past days.
+5. Approved leave: `L` for a full day, `HD` for a half-day session.
+6. Any punch-in makes it `P`. A finished day (last punch is OUT) with less than half the shift worked is `HD`.
+7. No punches: `NR` (no record) today, `A` for past days.
 
-`L` (on leave) is reserved for the Leaves module.
+## Leaves
+
+Leave data uses the same employee scope as Attendance: Admins see the company; a Marketing Person sees their own record and their reports.
+
+| Permission | Allows |
+|---|---|
+| `leaves:view` | Every `GET` below except the preview |
+| `leaves:create` | Apply for leave, request a comp off, preview, cancel your own request |
+| `leaves:approve` | Approve or reject leave and comp-off requests |
+| `leaves:edit` | Adjust balances |
+| `leaves:export` | Balance CSV |
+
+| Area | Endpoints | Rules |
+|---|---|---|
+| Overview | `GET /leaves/overview?month=YYYY-MM&year=&teamId=` | Approved days in the month by leave type, approved days per month of the year (a request is spread evenly over its calendar days), pending leave and comp-off counts, and who is on leave today |
+| Employee picker | `GET /leaves/employees?search=` | Same list as the attendance picker, under `leaves:view` |
+| Apply form | `GET /leaves/options?employeeId=` | The employee's policy, and per leave type: `allowHalfDay`, `balance`, `available` (balance minus pending). Own-scope users always get their own record. 400 if the employee has no leave policy |
+| | `GET /leaves/preview?employeeId&fromDate&toDate&session` → `{ days }` | Working days the request would be charged |
+| Requests | `GET /leaves/requests?status=pending\|approved\|rejected\|cancelled\|all` | Each item has `days`, `canDecide`, `canCancel` and `pendingWith` |
+| | `POST /leaves/requests` `{ employeeId?, leaveTypeId, fromDate, toDate, session: full\|first_half\|second_half, reason }` | Own-scope users apply for themselves. Checks, in order: the type is in the employee's policy; half days are allowed for it and cover a single date; the dates are not before joining; they stay within one leave year; at most 60 calendar days; no overlap with a pending or approved request (409); at least one working day; enough `available` balance |
+| | `POST /leaves/requests/:id/decision` `{ decision, remarks? }` | Rejecting needs remarks (≥ 3 characters). Who may decide depends on the policy's approval flow (below); never your own request. Already decided → 409 |
+| | `POST /leaves/requests/:id/cancel` | The person who applied, or the employee: while pending, or once approved but before the leave starts |
+| Balances | `GET /leaves/balances?search&teamId&leaveTypeId` | One row per employee (paginated) with the policy, the current leave year and an item per leave type: `granted, carriedForward, credited, adjusted, entitlement, expired, consumed, pending, balance, available` |
+| | `GET /leaves/balances/export.csv` | Up to 2000 employees, one line per leave type. Formula-injection safe |
+| | `GET /leaves/balances/:employeeId/transactions?leaveTypeId=` | The movements behind the current year's balance: expired, carried forward, granted, comp-off credits, adjustments and leave taken, oldest first |
+| | `POST /leaves/balances/adjust` `{ employeeId, leaveTypeId, days, reason }` | `days` is signed, non-zero, in whole or half steps, within ±366. Recorded against the current leave year. A deduction may not take `available` below zero |
+| Comp off | `GET /leaves/comp-off?status=` | As for requests, plus `workedDate`, the leave type credited and the policy |
+| | `POST /leaves/comp-off` `{ employeeId?, workedDate, duration: full\|half, reason }` | The policy needs a Compensatory Off type. The date must be in the past and within 60 days, a weekly off or holiday for the employee, and have a punch-in. One pending or approved claim per day (409) |
+| | `POST /leaves/comp-off/:id/decision`, `POST /leaves/comp-off/:id/cancel` | As for leave requests; cancel only while pending |
+
+### Approval flows
+Set per leave policy (Settings → Leaves & Holidays):
+- **manager:** the employee's reporting manager, or any all-scope approver.
+- **manager_then_admin:** the reporting manager approves step 1, then an all-scope approver gives final approval. An all-scope approver acting at step 1 completes both steps.
+- **admin:** all-scope approvers only.
+
+Approvers need `leaves:approve`. Nobody can decide their own request.
+
+### How balances are computed
+Balances are computed from the records on every read; nothing is stored as a running total.
+- **Leave year:** starts on the 1st of the policy's `cycleStartMonth`.
+- **Granted:**
+  - `regular` types get `daysPerYear`, pro-rated by the months left in the year, counting the joining month, when the employee joined during the year.
+  - `auto_earned` types accrue monthly (`daysPerYear / 12` for each month started so far, from the joining month).
+  - `comp_off` types get nothing up front.
+  - Results are rounded down to the half day.
+- **Carried forward:** last year's closing balance (its grant, credits and adjustments, minus leave taken), up to the rule's `carryForwardMax`. The rest is **expired**.
+- **Credited:** approved comp offs, counted in the leave year they were **approved** in.
+- **Entitlement** = granted + carried forward + credited + adjusted.
+- **Balance** = entitlement − consumed (approved leave starting this year).
+- **Available** = balance − pending.
+- **Charged days:** working days only. Weekly offs (roster, then weekly pattern, then default) and non-optional holidays in the employee's holiday plan are not charged. A half-day session is 0.5.

@@ -248,7 +248,7 @@ export const overviewQuerySchema = z.object({ days: z.coerce.number().int().min(
 export interface AttendanceOverviewDTO {
   today: string;
   totals: { employees: number; punchedIn: number; punchedOut: number; notMarked: number; offDuty: number };
-  offDuty: { employee: EmployeeRef; team: string | null; reason: 'Weekly Off' | 'Public Holiday' }[];
+  offDuty: { employee: EmployeeRef; team: string | null; reason: 'Weekly Off' | 'Public Holiday' | 'On Leave' }[];
   liveStatus: { employee: EmployeeRef; team: string | null; state: 'in' | 'out' | 'none'; firstIn: string | null; lastOut: string | null; lastAddress: string | null }[];
   /** One point per day, oldest first. */
   series: { date: string; present: number; absent: number; weeklyOff: number; holiday: number; avgHours: number }[];

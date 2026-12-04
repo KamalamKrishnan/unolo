@@ -7,6 +7,7 @@
 import { PrismaClient } from '@prisma/client';
 import { hashPassword } from '../src/utils/crypto.js';
 import { seedAttendance } from './seed-attendance.js';
+import { seedLeaves } from './seed-leaves.js';
 import { DEFAULT_ROLE_PERMISSIONS, DEFAULT_ROLE_SCOPE, MODULES, ROLE_LABELS, type BuiltInRole } from '@fieldops/shared';
 
 const prisma = new PrismaClient();
@@ -191,8 +192,9 @@ async function main() {
     });
 
   const att = await seedAttendance(prisma, cid, company.timezone, meera);
+  const lv = await seedLeaves(prisma, cid, company.timezone, meera, rahul);
 
-  console.log(`Seeded "${COMPANY_NAME}": 6 teams, 4 designations, 24 employees, ${att.shifts} shifts, ${att.punches} punches, ${USERS.length} logins: ${USERS.map((u) => `${u.email} (${ROLE_LABELS[u.role]})`).join(', ')}`);
+  console.log(`Seeded "${COMPANY_NAME}": 6 teams, 4 designations, 24 employees, ${att.shifts} shifts, ${att.punches} punches, ${lv.requests} leave requests, ${lv.compOff} comp-off requests, ${USERS.length} logins: ${USERS.map((u) => `${u.email} (${ROLE_LABELS[u.role]})`).join(', ')}`);
 }
 
 main()

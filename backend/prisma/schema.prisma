@@ -46,6 +46,9 @@ model Company {
   shifts                 Shift[]
   punches                PunchEvent[]
   regularisationRequests RegularisationRequest[]
+  leaveRequests          LeaveRequest[]
+  compOffRequests        CompOffRequest[]
+  leaveAdjustments       LeaveAdjustment[]
 }
 
 /// Permission set. Built-in roles have a fixed `key`; custom roles have key = null.
@@ -185,6 +188,9 @@ model Employee {
   punches                PunchEvent[]
   attendanceOverrides    AttendanceOverride[]
   regularisationRequests RegularisationRequest[]
+  leaveRequests          LeaveRequest[]
+  compOffRequests        CompOffRequest[]
+  leaveAdjustments       LeaveAdjustment[]
 
   @@index([companyId, deletedAt])
   @@index([teamId])
@@ -312,8 +318,11 @@ model LeaveType {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  company Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  rules   LeavePolicyRule[]
+  company          Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  rules            LeavePolicyRule[]
+  leaveRequests    LeaveRequest[]
+  compOffRequests  CompOffRequest[]
+  leaveAdjustments LeaveAdjustment[]
 
   @@unique([companyId, name])
 }
@@ -560,4 +569,97 @@ model RegularisationRequest {
 
   @@index([companyId, status, createdAt])
   @@index([employeeId, date])
+}
+
+/**
+ * ----------------------------------------------------------------
+ */
+/**
+ * Leaves
+ */
+/**
+ * ----------------------------------------------------------------
+ */
+
+/// Balances are computed from policy rules + these records; nothing stores a running total.
+model LeaveRequest {
+  id            String    @id @default(uuid()) @db.Uuid
+  companyId     String    @db.Uuid
+  employeeId    String    @db.Uuid
+  leaveTypeId   String    @db.Uuid
+  fromDate      DateTime  @db.Date
+  toDate        DateTime  @db.Date
+  /// full | first_half | second_half (half sessions only for a single day)
+  session       String    @default("full") @db.VarChar(12)
+  /// Working days charged, computed at submission (weekly offs and holidays excluded).
+  days          Decimal   @db.Decimal(5, 1)
+  reason        String    @db.VarChar(255)
+  /// pending | approved | rejected | cancelled
+  status        String    @default("pending") @db.VarChar(10)
+  /// 1 = with the reporting manager, 2 = with an admin (manager_then_admin flow)
+  stage         Int       @default(1)
+  /// Approver's remarks (required when rejecting).
+  remarks       String?   @db.VarChar(255)
+  submittedById String?   @db.Uuid
+  decidedById   String?   @db.Uuid
+  decidedAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  company   Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee  Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  leaveType LeaveType @relation(fields: [leaveTypeId], references: [id], onDelete: Restrict)
+
+  @@index([companyId, status, createdAt])
+  @@index([employeeId, fromDate])
+}
+
+/// Request to credit a compensatory-off day for working on a weekly off or holiday.
+model CompOffRequest {
+  id            String    @id @default(uuid()) @db.Uuid
+  companyId     String    @db.Uuid
+  employeeId    String    @db.Uuid
+  /// The comp-off leave type the credit goes to (from the employee's policy).
+  leaveTypeId   String    @db.Uuid
+  workedDate    DateTime  @db.Date
+  /// 1 or 0.5
+  days          Decimal   @db.Decimal(3, 1)
+  reason        String    @db.VarChar(255)
+  status        String    @default("pending") @db.VarChar(10)
+  stage         Int       @default(1)
+  remarks       String?   @db.VarChar(255)
+  submittedById String?   @db.Uuid
+  decidedById   String?   @db.Uuid
+  decidedAt     DateTime?
+  /// Company-local date of final approval: the credit counts in the leave year of this date.
+  creditedOn    DateTime? @db.Date
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  company   Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee  Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  leaveType LeaveType @relation(fields: [leaveTypeId], references: [id], onDelete: Restrict)
+
+  @@index([companyId, status, createdAt])
+  @@index([employeeId, workedDate])
+}
+
+/// Manual balance change by an admin ("Adjust leave balance"); signed days.
+model LeaveAdjustment {
+  id          String   @id @default(uuid()) @db.Uuid
+  companyId   String   @db.Uuid
+  employeeId  String   @db.Uuid
+  leaveTypeId String   @db.Uuid
+  /// First day of the leave year the adjustment belongs to.
+  cycleStart  DateTime @db.Date
+  days        Decimal  @db.Decimal(5, 1)
+  reason      String   @db.VarChar(255)
+  createdById String?  @db.Uuid
+  createdAt   DateTime @default(now())
+
+  company   Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee  Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  leaveType LeaveType @relation(fields: [leaveTypeId], references: [id], onDelete: Restrict)
+
+  @@index([employeeId, leaveTypeId, cycleStart])
 }

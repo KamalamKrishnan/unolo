@@ -87,9 +87,10 @@ This development machine has 7.7 GB RAM with about 0.5 GB free during test runs.
 - [x] **Settings, first set** (2026-12-03, branch `stage-5-settings`). Details below
 - [ ] Settings, remaining: Attendance, Location Tracking, Odometer, Client Templates, Orders, Communication Rules, Compliance, Integrations (each needs its module first); SMS stays "not configured"
 - [x] **Attendance** (2026-12-03, branch `stage-5-attendance`): overview, shifts, muster, roster, regularisation, punches. Details below
-- [ ] Attendance, second pass: Settings → Attendance rules (late marks via grace period, auto sign-out, punch restrictions), `L` from approved leaves (needs Leaves), punch photos and map (needs the mobile app / Dashboard map), bulk roster upload
+- [ ] Attendance, second pass: Settings → Attendance rules (late marks via grace period, auto sign-out, punch restrictions), punch photos and map (needs the mobile app / Dashboard map), bulk roster upload
 - [ ] Dashboard (overview, live location, timeline, card view)
-- [ ] Leaves
+- [x] **Leaves** (2026-12-03, branch `stage-5-leaves`): overview, leave requests, leave balance, comp off. Details below
+- [ ] Leaves, second pass: attachments on requests (needs file storage), bulk balance upload (CSV import), leave encashment, notifications to approvers (needs Notifications)
 - [ ] Tasks
 - [ ] Clients & Sites
 - [ ] Orders & Products
@@ -217,6 +218,57 @@ This development machine has 7.7 GB RAM with about 0.5 GB free during test runs.
   - Marketing Person requests, admin approves, and the muster shows the approved marker
 - Visual check as Admin and Marketing Person on desktop and mobile: no console errors, no failed requests, no horizontal overflow.
 - Full suites: shared 5, backend 59, frontend 39 unit tests. Playwright, full run: 175 passed and 4 failed; the 4 are described above and pass on re-run (shell + settings 86 of 89, then settings 30/30 after the page-size fix).
+
+### Leaves: what was built
+- **Data model:** migrations `leaves` and `comp_off_credited_on`. Adds:
+  - LeaveRequest (dates, session, charged days, approval stage)
+  - CompOffRequest (worked date, credit, date credited)
+  - LeaveAdjustment (signed days against a leave year)
+- **Balances are computed, never stored.** Grant, carry-forward and expiry, comp-off credits, adjustments, consumed and pending are derived from the records on each read. A page of employees takes four queries. The rules are in [API_DOCUMENTATION.md](API_DOCUMENTATION.md#how-balances-are-computed).
+- **Charged days** reuse the attendance calendar: weekly offs (roster, then weekly pattern, then default) and holidays in the employee's plan are not charged.
+- **Approval flows** from the leave policy: manager, manager then admin (two steps), or admin only. Nobody decides their own request. Decisions are guarded against double-decides (409).
+- **Attendance integration:** approved leave shows as `L` (or `HD` for a half day) in the muster, and as "On Leave" in the attendance overview's off-duty list.
+- **API:** overview, apply-form options and day preview, requests (apply, approve or reject with remarks, cancel), balances (list, CSV, transactions, adjust), comp off (request, decide, cancel) and an employee picker. All changes are audited.
+- **Frontend (four tabs):**
+  - **Overview:** pending counts linking to the request lists; "Approved Leaves by Type" for a chosen month and "Approved Leaves" per month for a chosen year (single-series bars with value summaries for screen readers); who is on leave today.
+  - **Leave Requests:** status tabs and the reference columns. Apply Leave shows each type's available balance and previews the charged days as the dates change. A half day is offered only for a single date on a type that allows it. Approve, reject with remarks, cancel.
+  - **Leave Balance:** one row per employee and leave type with the reference columns (Granted, Carried Forward, Entitlement with comp-off and adjustment detail, Expired, Consumed, Pending, Balance). Per-row and toolbar "Adjust leave balance" (add or deduct, with the resulting balance shown), a Transactions drawer, CSV download.
+  - **Comp Off Credit Request:** status tabs, reference columns, request modal, approve, reject, cancel.
+- **Seed:** a Compensatory Off rule in the standard policy (added to existing databases too). Seven synthetic requests (approved, pending, rejected, a half day, one on leave today), two comp-off claims and an adjustment, created once. Each seed run clears punches on approved leave days and adds punches on claimed weekly offs, so the regenerated attendance stays consistent.
+- **Not built, by design:**
+  - The reference's balance "Upload" is omitted rather than shown as a dead button.
+  - The Attachment column is omitted because there is no file storage yet. Both are listed under the second pass.
+
+### Leaves: issues found and fixed during verification
+- Comp-off credits were dated by the worked day. A weekly off worked just before the leave year rolled over landed in the old year and expired at once (carry-forward 0). Credits now count in the year they are approved: new `creditedOn` column, set on final approval.
+- The employee picker in the leave forms used `/attendance/employees`, which needs `attendance:view`. Added `/leaves/employees` under `leaves:view`.
+- Test expectations missed last year's carry-forward and expected future leave days to show `L`. The muster deliberately shows `-` for every future day; the API test now checks `L` on past leave.
+- The shell test that used Leave Balance as a placeholder now uses Tasks → Routes.
+
+### Leaves: verified
+- API: 9 integration tests covering:
+  - leave year boundaries; regular pro-rating; monthly accrual; comp-off types grant nothing up front
+  - apply → balance held as pending → approve → cancel before it starts, with balances checked at each step
+  - overlap (409), not enough balance, half day not allowed, half day over two dates
+  - weekly offs and holidays not charged; a half day charged 0.5 and shown as `HD`; past leave shown as `L` around a weekly off
+  - reject needs remarks; a rejected request can't be cancelled
+  - manager, manager-then-admin (two steps) and admin-only flows; a lead limited to their reports; no deciding twice
+  - carry-forward and expiry, adjustments (including a deduction below zero refused), transactions, CSV
+  - comp off: refused without a punch and on a working day, duplicate 409, credit after approval, credited in the approval year
+  - overview by type and month, pending counts, on leave today
+  - Marketing Person: own balance and employee picker only; 403 on adjust and export
+- Browser, all three viewports (39 tests):
+  - overview charts and year picker
+  - balance adjust and reverse, transactions drawer, CSV download, server error shown in the form
+  - muster shows seeded leave as `L`
+  - comp-off list by status
+  - axe on all four pages and the Apply Leave form
+  - Marketing Person sees only their own balance and no admin controls
+  - Marketing Person applies for a half day (with the live day preview), admin approves, Marketing Person cancels
+  - comp off refused with the reason in the form
+- Visual check as Admin and Marketing Person on desktop and mobile: no console errors, no failed requests, no horizontal overflow.
+- Full suites: shared 5, backend 68, frontend 39 unit tests. Playwright: leaves 39/39 and shell 20/20 per run; attendance 33/33 re-run after the engine change.
+- First E2E run: 3 leaves tests failed on all viewports because of test selectors (card headings include their info button, status tabs are radios, and the adjust form shows both a summary and a field error). Fixed in the spec; the re-run passed 39/39.
 
 ## Stage 7: Functional verification
 ## Stage 8: Visual refinement

@@ -87,6 +87,8 @@ export interface Calendar {
   overrides: Map<string, { status: string; source: string; inTime: string | null; outTime: string | null }>;
   punches: Map<string, { type: string; at: Date; address: string | null }[]>;
   pending: Set<string>;
+  /** Approved leave per employee-day (session + leave type name). */
+  leaves: Map<string, { session: string; type: string }>;
 }
 
 const key = (employeeId: string, date: string) => `${employeeId}|${date}`;
@@ -99,13 +101,21 @@ export async function loadCalendar(companyId: string, where: Prisma.EmployeeWher
   const ids = employees.map((e) => e.id);
   const { start } = localDayBounds(from, tz);
   const { end } = localDayBounds(to, tz);
-  const [defaultShift, rosterRows, overrideRows, punchRows, pendingRows] = await Promise.all([
+  const [defaultShift, rosterRows, overrideRows, punchRows, pendingRows, leaveRows] = await Promise.all([
     prisma.shift.findFirst({ where: { companyId, isDefault: true }, select: { id: true, name: true, startTime: true, endTime: true } }),
     prisma.rosterEntry.findMany({ where: { employeeId: { in: ids }, date: { gte: dbDate(from), lte: dbDate(to) } }, include: { shift: { select: { id: true, name: true, startTime: true, endTime: true } } } }),
     prisma.attendanceOverride.findMany({ where: { employeeId: { in: ids }, date: { gte: dbDate(from), lte: dbDate(to) } } }),
     prisma.punchEvent.findMany({ where: { employeeId: { in: ids }, occurredAt: { gte: start, lt: end } }, orderBy: { occurredAt: 'asc' }, select: { employeeId: true, type: true, occurredAt: true, address: true } }),
     prisma.regularisationRequest.findMany({ where: { employeeId: { in: ids }, status: 'pending', date: { gte: dbDate(from), lte: dbDate(to) } }, select: { employeeId: true, date: true } }),
+    prisma.leaveRequest.findMany({
+      where: { employeeId: { in: ids }, status: 'approved', fromDate: { lte: dbDate(to) }, toDate: { gte: dbDate(from) } },
+      select: { employeeId: true, fromDate: true, toDate: true, session: true, leaveType: { select: { name: true } } },
+    }),
   ]);
+  const leaves = new Map<string, { session: string; type: string }>();
+  for (const l of leaveRows)
+    for (const d of dateRange(keyOfDbDate(l.fromDate) < from ? from : keyOfDbDate(l.fromDate), keyOfDbDate(l.toDate) > to ? to : keyOfDbDate(l.toDate)))
+      leaves.set(key(l.employeeId, d), { session: l.session, type: l.leaveType.name });
   const punches = new Map<string, { type: string; at: Date; address: string | null }[]>();
   for (const p of punchRows) {
     const k = key(p.employeeId, localDateKey(p.occurredAt, tz));
@@ -121,6 +131,7 @@ export async function loadCalendar(companyId: string, where: Prisma.EmployeeWher
     overrides: new Map(overrideRows.map((o) => [key(o.employeeId, keyOfDbDate(o.date)), o])),
     punches,
     pending: new Set(pendingRows.map((r) => key(r.employeeId, keyOfDbDate(r.date)))),
+    leaves,
   };
 }
 
@@ -182,6 +193,9 @@ export function computeDay(cal: Calendar, e: CalendarEmployee, date: string): Da
 
   const sched = scheduleFor(cal, e, date);
   if (!sched.working) return { ...base, status: ps.length ? 'P' : 'WO', override: null };
+  // Approved leave: a full day is L; a half-day leave is HD.
+  const leave = cal.leaves.get(k);
+  if (leave) return { ...base, status: leave.session === 'full' ? 'L' : 'HD', override: null };
   if (ins.length) {
     // A finished day shorter than half the shift is a half day.
     const finished = !open && outs.length > 0;

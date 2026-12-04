@@ -7,6 +7,7 @@ import { prisma } from '../db.js';
 import { organization } from './organization.js';
 import { settings } from './settings.js';
 import { attendance } from './attendance.js';
+import { leaves } from './leaves.js';
 
 export const api = Router();
 
@@ -40,3 +41,6 @@ api.use(settings);
 
 /* ---------- Attendance ---------- */
 api.use(attendance);
+
+/* ---------- Leaves ---------- */
+api.use(leaves);
