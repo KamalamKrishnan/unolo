@@ -9,7 +9,7 @@ export const ORIGIN = 'http://localhost:5173';
 export const PASSWORD = 'Test-pass-1234';
 
 export async function resetDb() {
-  await prisma.$executeRawUnsafe('TRUNCATE "Notification", "DeviceReport", "LocationPing", "LeaveRequest", "CompOffRequest", "LeaveAdjustment", "RegularisationRequest", "AttendanceOverride", "PunchEvent", "RosterEntry", "EmployeeWeeklyShift", "Shift", "AuditLog", "PasswordResetToken", "RefreshToken", "Employee", "Team", "Designation", "User", "Role", "CustomField", "SiteType", "ExpenseCategory", "LeavePolicyRule", "LeavePolicy", "LeaveType", "HolidayPlanHoliday", "HolidayPlan", "Holiday", "TaskTemplate", "ApiKey", "Company" CASCADE');
+  await prisma.$executeRawUnsafe('TRUNCATE "Task", "Notification", "DeviceReport", "LocationPing", "LeaveRequest", "CompOffRequest", "LeaveAdjustment", "RegularisationRequest", "AttendanceOverride", "PunchEvent", "RosterEntry", "EmployeeWeeklyShift", "Shift", "AuditLog", "PasswordResetToken", "RefreshToken", "Employee", "Team", "Designation", "User", "Role", "CustomField", "SiteType", "ExpenseCategory", "LeavePolicyRule", "LeavePolicy", "LeaveType", "HolidayPlanHoliday", "HolidayPlan", "Holiday", "TaskTemplate", "ApiKey", "Company" CASCADE');
 }
 
 let hash: string | undefined;
@@ -37,6 +37,7 @@ export function browser() {
       return body === undefined ? r : r.send(body);
     },
     get: (url: string) => agent.get(url),
+    put: (url: string, body: object) => agent.put(url).set('Origin', ORIGIN).send(body),
   };
 }
 

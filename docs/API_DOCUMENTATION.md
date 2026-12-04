@@ -351,3 +351,48 @@ From the day's samples, in time order:
 - **Travel:** everything else between halts. Distance is the sum of straight lines between samples, skipping jumps faster than 200 km/h (GPS glitches). Under 100 m counts as drift and is dropped.
 - **Time tracked:** the sum of sample-to-sample intervals that are 15 minutes or less, with GPS on.
 - **GPS distance:** the sum of the travel distances.
+
+## Tasks
+
+A task is scheduled work for one employee, or for a team: an open team task belongs to whoever in the team starts it first. Its form is a task type built in Settings → Tasks (none for a "Default task"). Schedules are entered as a company-local date, start time and end time.
+
+Scope: all-scope callers see every task. Own-scope callers see the tasks of employees they may see (themselves and their reports) plus open tasks for their own team, and may only assign to those employees or their own team.
+
+| Permission | Allows |
+|---|---|
+| `tasks:view` | Every `GET` below except the CSV |
+| `tasks:create` | New tasks, and starting or completing your own tasks from the mobile app (and the device simulator) |
+| `tasks:edit` | Edit, reschedule and reassign |
+| `tasks:delete` | Delete |
+| `tasks:export` | CSV |
+
+| Area | Endpoints | Rules |
+|---|---|---|
+| List | `GET /tasks?from&to&status&templateId&teamId&search&page&pageSize` | Tasks scheduled in the company-local days `from`–`to` (at most 93), earliest first. `status`: `not_started`, `delayed`, `in_progress`, `completed` or `all`. Search matches employee name or ID, task type, address and Internal Task ID. The team filter covers open team tasks and the team's employees |
+| | `GET /tasks/:id` | One task with its form (`sections`) and submitted `values`. `editable` is true until it starts. Outside your scope: 404 |
+| | `GET /tasks.csv?…` | The same filters, up to 10,000 rows, with form values as "Label: value" pairs. Formula-injection safe; audited |
+| | `GET /tasks/options`, `GET /tasks/employees?search=`, `GET /tasks/config` | Active task types (with their team limits) and the teams you may assign to; the employee picker; whether the device simulator is on |
+| Change | `POST /tasks`, `PUT /tasks/:id` `{ templateId?, assigneeType: employee\|team, employeeId?, teamId?, date, startTime, endTime, address?, lat?, lng?, notes?, internalId? }` | End after start, same day. Employees must be active and in your scope. A task type must be active (a task keeps an inactive one it already uses) and, if limited to teams, available to the assignee's team. Internal Task ID is unique per company among tasks not deleted. Editing a task that has started: 409. Audited |
+| | `POST /tasks/bulk/reschedule` `{ ids, date, startTime, endTime }`, `POST /tasks/bulk/reassign` `{ ids, assigneeType, employeeId?, teamId? }` → `{ updated, skipped }` | Up to 200 tasks. Tasks that have started, are outside your scope, or (reassign) whose task type isn't available to the new team are skipped. Audited |
+| | `POST /tasks/bulk/delete` `{ ids }` → `{ updated, skipped }` | Soft delete, any status. Audited |
+| Overview | `GET /tasks/overview?from&to&teamId&templateId` | `counts` per status, `completionRate`, `onTimeRate` (started no later than scheduled, of started tasks), `avgDurationMinutes` (start to completion), `daily` status counts for every day in the range, `byTemplate` (top 6, the rest as "Other"), and per-employee `employees` summaries (completed, average per day with tasks, average and total duration, forms submitted) |
+| Mobile app | `GET /tracking/tasks?date=` | Your tasks for a company-local day, with open tasks for your team |
+| | `POST /tracking/tasks/:id/start` `{ at?, lat?, lng? }` | Your task, or an open task for your team (it becomes yours). Already started: 409. `at` more than 5 minutes in the future: 400 |
+| | `POST /tracking/tasks/:id/complete` `{ at?, lat?, lng?, values }` | Must be started (409 otherwise) and not before its start. `values` are checked against the form: errors come back as `values.<fieldId>`. Image and file fields are skipped: there is no file storage yet |
+| Simulator | `POST /tasks/:id/simulate` `{ action: start }` or `{ action: complete, values }` | Development only (`ENABLE_DEVICE_SIMULATOR`), otherwise 404. Starts or completes the task as its assignee: all-scope callers for anyone, others only for themselves |
+
+### Statuses
+Stored as `not_started`, `in_progress` or `completed`. **Delayed** is worked out when read: not started, and the scheduled start has passed. **Start delayed time** is how much later than scheduled a task started; **task duration** is start to completion.
+
+### Form values
+| Field type | Value |
+|---|---|
+| Text, Address | text, up to 1000 characters |
+| Number | a number |
+| Date | `YYYY-MM-DD` |
+| Time | `HH:MM` (24-hour) |
+| Contact | 6–15 digits, optional leading `+` (spaces and dashes are removed) |
+| Dropdown | one of the options |
+| Checkbox | a list of options |
+| Location | `{ lat, lng }` |
+| Image, File | not stored (file storage isn't configured) |

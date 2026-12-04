@@ -1,13 +1,14 @@
 import { useMemo, useRef, useState } from 'react';
 import { Download } from 'lucide-react';
-import type { DashboardOverviewDTO, LiveEmployeeRow, OffDutyReason } from '@fieldops/shared';
-import { Badge, Button, Card, CardBody, CardHeader, CardSkeleton, DataTable, DotStat, ErrorState, PageHeader, PersonCell, SearchInput, Select, Tag, useToast, type ColumnDef } from '@/components/ui';
+import { TASK_STATUS_LABELS, type DashboardOverviewDTO, type LiveEmployeeRow, type OffDutyReason } from '@fieldops/shared';
+import { Badge, Button, ButtonLink, Card, CardBody, CardHeader, CardSkeleton, DataTable, DotStat, ErrorState, PageHeader, PersonCell, SearchInput, Select, Tag, useToast, type ColumnDef } from '@/components/ui';
 import { BarChart, GaugeChart } from '@/components/charts';
 import { EmployeeCell } from '@/components/attendance';
 import { liveTone, placeText, punchText, SOURCE_LABEL, timeAgo, UpdatedAt, useNow } from '@/components/dashboard';
 import { usePermissions } from '@/hooks/usePermission';
 import { ApiError } from '@/services/api';
 import { downloadAttendanceStatus, useDashboardOverview, useWorkingHours } from '@/services/dashboard';
+import { useTaskOverview } from '@/services/tasks';
 
 type StatusFilter = 'all' | 'in' | 'out' | 'inactive' | 'none';
 type Off = DashboardOverviewDTO['offDuty'][number];
@@ -159,7 +160,12 @@ export default function DashboardOverviewPage() {
         <OffDutyCard rows={d.offDuty} />
       </div>
 
-      <WorkingHoursCard today={d.today} />
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
+        <div className={can('tasks:view') ? 'xl:col-span-2' : 'xl:col-span-3'}>
+          <WorkingHoursCard today={d.today} />
+        </div>
+        {can('tasks:view') && <TaskStatusCard today={d.today} />}
+      </div>
     </>
   );
 }
@@ -329,6 +335,45 @@ function WorkingHoursCard({ today }: { today: string }) {
             )}
             <BarChart data={worked.length ? data : []} xKey="label" series={[{ key: 'avgHours', label: 'Average hours' }]} valueFormatter={(v) => `${v} h`} ariaLabel={summary} emptyText="No punches in this month" />
           </>
+        )}
+      </CardBody>
+    </Card>
+  );
+}
+
+const TASK_DOT = { not_started: 'neutral', delayed: 'warning', in_progress: 'info', completed: 'success' } as const;
+
+/** Today's tasks by status (shown with Tasks access). */
+function TaskStatusCard({ today }: { today: string }) {
+  const q = useTaskOverview({ from: today, to: today, teamId: [], templateId: [] });
+  const c = q.data?.counts;
+  return (
+    <Card>
+      <CardHeader
+        title="Task Status Overview"
+        info="Tasks scheduled for today. Delayed means not started after the scheduled start time."
+        actions={
+          <ButtonLink to="/tasks/management" variant="ghost" size="sm">
+            View tasks
+          </ButtonLink>
+        }
+      />
+      <CardBody>
+        {q.error && !c ? (
+          <ErrorState compact onRetry={() => void q.refetch()} description={q.error.message} />
+        ) : !c ? (
+          <CardSkeleton height={120} />
+        ) : (
+          <div className="flex flex-col gap-4">
+            <p>
+              <span className="text-3xl font-semibold tabular-nums">{c.total}</span> <span className="text-sm text-ink-muted">tasks today</span>
+            </p>
+            <div className="grid grid-cols-2 gap-3">
+              {(['not_started', 'delayed', 'in_progress', 'completed'] as const).map((s) => (
+                <DotStat key={s} value={c[s]} label={TASK_STATUS_LABELS[s]} tone={TASK_DOT[s]} />
+              ))}
+            </div>
+          </div>
         )}
       </CardBody>
     </Card>

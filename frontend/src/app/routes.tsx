@@ -49,6 +49,8 @@ const LiveLocationPage = lazy(() => import('@/pages/dashboard/LiveLocationPage')
 const TimelinePage = lazy(() => import('@/pages/dashboard/TimelinePage'));
 const CardViewPage = lazy(() => import('@/pages/dashboard/CardViewPage'));
 const CompliancePage = lazy(() => import('@/pages/dashboard/CompliancePage'));
+const TasksOverviewPage = lazy(() => import('@/pages/tasks/OverviewPage'));
+const TasksManagementPage = lazy(() => import('@/pages/tasks/ManagementPage'));
 
 const SCREENS: Record<string, () => ReactNode> = {
   '/': () => <DashboardOverviewPage />,
@@ -56,6 +58,8 @@ const SCREENS: Record<string, () => ReactNode> = {
   '/dashboard/timeline': () => <TimelinePage />,
   '/dashboard/card-view': () => <CardViewPage />,
   '/dashboard/compliance': () => <CompliancePage />,
+  '/tasks': () => <TasksOverviewPage />,
+  '/tasks/management': () => <TasksManagementPage />,
   '/attendance': () => <AttendanceOverviewPage />,
   '/attendance/shifts': () => <ShiftsPage />,
   '/attendance/muster': () => <MusterPage />,

@@ -170,6 +170,7 @@ function TransactionsDrawer({ line, onClose }: { line: Line | null; onClose: () 
       description={line && item ? `${line.row.employee.name} · ${item.leaveType.name}${line.row.cycle ? ` · ${keyLabel(line.row.cycle.start)} – ${keyLabel(line.row.cycle.end)}` : ''}` : undefined}
       width={520}
     >
+      <div className="px-5 py-4">
       {item && (
         <dl className="mb-4 grid grid-cols-3 gap-2 text-sm">
           {(
@@ -215,6 +216,7 @@ function TransactionsDrawer({ line, onClose }: { line: Line | null; onClose: () 
           ))}
         </ol>
       )}
+      </div>
     </Drawer>
   );
 }

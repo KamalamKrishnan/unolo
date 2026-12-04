@@ -92,7 +92,8 @@ This development machine has 7.7 GB RAM with about 0.5 GB free during test runs.
 - [ ] Dashboard, second pass: Site Attendance tab (needs Clients & Sites); Expense and Task overview cards (need those modules); activity badges on Card View (tasks, visits, expenses); purging old location pings; push delivery of compliance reminders (they reach the in-app inbox only; push isn't configured)
 - [x] **Leaves** (2026-12-03, branch `stage-5-leaves`): overview, leave requests, leave balance, comp off. Details below
 - [ ] Leaves, second pass: attachments on requests (needs file storage), bulk balance upload (CSV import), leave encashment, notifications to approvers (needs Notifications)
-- [ ] Tasks
+- [x] **Tasks** (2026-12-04, branch `stage-5-tasks`): overview, tasks management, field-app task API. Details below
+- [ ] Tasks, second pass: Routes and PJP Requests (need Clients & Sites); a client on each task; photo and file fields (need file storage); bulk task upload (CSV import); Chats (needs the mobile app); extra columns per form field in the list
 - [ ] Clients & Sites
 - [ ] Orders & Products
 - [ ] Expenses
@@ -329,6 +330,71 @@ This development machine has 7.7 GB RAM with about 0.5 GB free during test runs.
 - Visual check as Admin and Marketing Person on desktop and mobile: no console errors and no horizontal overflow; the timeline route and playback were checked by eye.
 - First E2E run: 28 passed, 8 failed (the issues above). After the fixes: 36/36.
 - Full suites: type-checks clean; shared 5, backend 74, frontend 39 unit tests. One leaves backend test timed out under load in the full run and passed on its own in 4 seconds.
+- Regression, because `PageHeader`, `useListState` and the Employees page changed: shell, auth, organization, attendance, leaves and settings E2E on all viewports, 218 passed and 1 skipped (an existing conditional skip), no retries.
+
+### Tasks: what was built
+- **Data model:** migration `tasks`. A Task has:
+  - an optional task type (the forms from Settings → Tasks)
+  - an assignee: an employee, or a team (open to the team until someone starts it)
+  - a same-day schedule in company time, and the actual start and completion with coordinates
+  - address and pin, notes, form values, assignment source
+  - an optional Internal Task ID, unique per company among tasks not deleted (partial index)
+  - soft delete
+- **Statuses:** stored as not started, in progress or completed. "Delayed" is worked out when read: not started after the scheduled start.
+- **Scope:** all-scope users see everything. Own-scope users see themselves, their reports and open tasks for their own team, and may only assign to those.
+- **API** (details in [API_DOCUMENTATION.md](API_DOCUMENTATION.md#tasks)):
+  - list with date range, status, task type, team and search; task details; CSV
+  - create and edit (until started); bulk reschedule, reassign and delete, which skip tasks that have started
+  - overview analytics as SQL aggregates
+  - field-app endpoints to list, start and complete your own tasks, with form values validated per field type
+  - a development-only device simulator
+- **Frontend:**
+  - **Overview:** Task Status (completion rate and the four statuses), Started on Time, Average Duration, Top Performing Employees (by tasks completed or completion rate), tasks per day by status (stacked bars in the reserved status colours, with a legend), Task Distribution by type (donut, "Other" past 6), and a Task Summary table per employee.
+  - **Tasks Management:** today's agenda by default, earliest first. Search, date range, status, task type and team filters. The reference's columns, which can be hidden. New Task form; row menu; bulk Reschedule, Reassign and Delete; Download (CSV).
+  - **Task drawer:** details, a map pin and the form (filled values, or empty until completion). Edit until started, Delete, and in development "Simulate start" and "Simulate completion" (fills the form as the app would).
+  - **Dashboard:** a Task Status Overview card for today, shown to people with Tasks access.
+  - **Routes and PJP Requests** show a planned-stage notice: they are built from clients, which arrive with Clients & Sites.
+- **Seed:** two more synthetic forms: Payment Collection, and Product Demo (North Zone only). About 950 tasks over the last 20 days and the next 6:
+  - mostly completed, a quarter started late, a few missed
+  - today's set in progress around now
+  - open team tasks for Central
+  - the Marketing Person login always has a task later today
+  - only the seed's own forms are used; tasks marked `DEMO-` are regenerated on each run
+- **Not built, by design:**
+  - The reference's "Try BEAT Plan" banner (marketing).
+  - "Sample Task" (bulk upload template), since bulk upload isn't built.
+  - Photo and file fields show "Needs file storage (not configured)" and are skipped on completion.
+  - Per-field columns in the list: form values are in the drawer and the CSV.
+
+### Tasks: issues found and fixed during verification
+- **Shared form controls:** on phones, date fields in single-column grids were squashed to 22 px. Chrome sized the row from the button's content height. The shared control style now has a 38 px minimum height, which fixes every form.
+- **Drawers:** the Leaves "Transactions" drawer and the new task drawer had no inner padding. Both now pad their content like the other drawers.
+- **Tasks Management** first opened on the furthest future day (newest first over two weeks). It now opens on today, in schedule order.
+- **The seed** used every active template, including ones made by Settings E2E runs. It now uses only its own forms.
+- Test-only fixes:
+  - the page title and the chart card are both "Tasks Overview"; the test now checks them by heading level
+  - the Marketing Person test clicked a row before the search had narrowed the table
+  - the Marketing Person's shared seed task could be started by another viewport's run; each run now creates its own
+  - the drawer accessibility test could click a loading placeholder or the header row; it now clicks a loaded body row
+  - picking an employee by typing and pressing Enter raced the employee list loading; the tests now click the listed option
+  - the edit step waited for the 4-second "Task updated" toast, which a loaded machine could miss; it now checks the closed dialog and the new time in the drawer
+  - a backend test expected "Not Yet Started" for a time already past today ("Delayed" was correct)
+  - error fields sit under `error.fields`
+
+### Tasks: verified
+- API: 7 integration tests, all passing:
+  - form values for every field type
+  - create and edit: schedule, assignee, task-type team limits and inactive types, unique Internal Task ID, the Marketing Person's limits, locking once started
+  - list filters and derived Delayed; scope
+  - bulk reschedule, reassign (including team-limited forms) and delete
+  - field app: start, open team pick-up, completion with value errors, conflicts and clock checks; the simulator
+  - overview math; CSV and its 403 for the Marketing Person
+- E2E (`e2e/tasks.spec.ts`, 9 tests per viewport; each viewport run on its own, no retries):
+  - desktop 9/9, tablet 9/9, mobile 9/9
+  - covered: create, edit, simulated start and completion with form values, delete; bulk reschedule and reassign; overview figures against the API; the Routes and PJP notices; the dashboard card; axe on both pages, the drawer and the form; the Marketing Person's scope, with no Download or Delete
+  - the shell spec (20 tests, desktop) still passes, including the check that Routes shows "Routes is not built yet". That is intended until Clients & Sites
+- Full regression: backend 81/81, frontend 39/39, shared 5/5; typecheck clean in all three; production build succeeds.
+- Environment note: on this 8 GB machine, running all three viewports in one go can starve the E2E API, so pages stay on "Loading". Earlier combined runs failed this way with no app error. Run one viewport at a time locally; CI is unaffected.
 
 ## Stage 7: Functional verification
 ## Stage 8: Visual refinement

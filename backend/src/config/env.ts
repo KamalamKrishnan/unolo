@@ -25,7 +25,7 @@ const schema = z.object({
   LOGIN_RATE_LIMIT: z.coerce.number().int().min(1).default(20),
   /** Password-endpoint requests allowed per IP per 15 minutes. */
   SENSITIVE_RATE_LIMIT: z.coerce.number().int().min(1).default(10),
-  /** Enables POST /attendance/device/punch, a stand-in for the mobile app. Never in production. */
+  /** Enables the device simulator (POST /attendance/device/punch, POST /tasks/:id/simulate), a stand-in for the mobile app. Never in production. */
   ENABLE_DEVICE_SIMULATOR: z
     .enum(['true', 'false'])
     .default('false')

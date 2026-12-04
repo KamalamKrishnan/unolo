@@ -9,6 +9,7 @@ import { hashPassword } from '../src/utils/crypto.js';
 import { seedAttendance } from './seed-attendance.js';
 import { seedLeaves } from './seed-leaves.js';
 import { seedTracking } from './seed-tracking.js';
+import { seedTasks } from './seed-tasks.js';
 import { DEFAULT_ROLE_PERMISSIONS, DEFAULT_ROLE_SCOPE, MODULES, ROLE_LABELS, type BuiltInRole } from '@fieldops/shared';
 
 const prisma = new PrismaClient();
@@ -196,8 +197,9 @@ async function main() {
   const lv = await seedLeaves(prisma, cid, company.timezone, meera, rahul);
   // After leaves: approved leave days have their punches removed, so no route is made for them.
   const tr = await seedTracking(prisma, cid, company.timezone);
+  const tk = await seedTasks(prisma, cid, company.timezone, meera);
 
-  console.log(`Seeded "${COMPANY_NAME}": 6 teams, 4 designations, 24 employees, ${att.shifts} shifts, ${att.punches} punches, ${lv.requests} leave requests, ${lv.compOff} comp-off requests, ${tr.pings} location samples, ${tr.deviceReports} device reports, ${USERS.length} logins: ${USERS.map((u) => `${u.email} (${ROLE_LABELS[u.role]})`).join(', ')}`);
+  console.log(`Seeded "${COMPANY_NAME}": 6 teams, 4 designations, 24 employees, ${att.shifts} shifts, ${att.punches} punches, ${lv.requests} leave requests, ${lv.compOff} comp-off requests, ${tr.pings} location samples, ${tr.deviceReports} device reports, ${tk.tasks} tasks, ${USERS.length} logins: ${USERS.map((u) => `${u.email} (${ROLE_LABELS[u.role]})`).join(', ')}`);
 }
 
 main()

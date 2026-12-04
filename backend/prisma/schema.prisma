@@ -52,6 +52,7 @@ model Company {
   locationPings          LocationPing[]
   deviceReports          DeviceReport[]
   notifications          Notification[]
+  tasks                  Task[]
 }
 
 /// Permission set. Built-in roles have a fixed `key`; custom roles have key = null.
@@ -129,6 +130,7 @@ model Team {
   parent    Team?      @relation("TeamTree", fields: [parentId], references: [id], onDelete: Restrict)
   children  Team[]     @relation("TeamTree")
   employees Employee[]
+  tasks     Task[]
 
   @@unique([companyId, name])
   @@index([parentId])
@@ -197,6 +199,7 @@ model Employee {
   locationPings          LocationPing[]
   deviceReports          DeviceReport[]
   notifications          Notification[]
+  tasks                  Task[]
 
   @@index([companyId, deletedAt])
   @@index([teamId])
@@ -425,6 +428,7 @@ model TaskTemplate {
   updatedAt   DateTime @updatedAt
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  tasks   Task[]
 
   @@unique([companyId, name])
 }
@@ -736,4 +740,50 @@ model Notification {
   employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
 
   @@index([employeeId, createdAt])
+}
+
+/// A scheduled piece of field work. Assigned to an employee, or to a team (open until a member starts it).
+/// Status is stored as not_started / in_progress / completed; "Delayed" is derived (not started after the scheduled start).
+model Task {
+  id             String    @id @default(uuid()) @db.Uuid
+  companyId      String    @db.Uuid
+  /// null = default task with no form.
+  templateId     String?   @db.Uuid
+  assigneeType   String    @default("employee") @db.VarChar(10)
+  employeeId     String?   @db.Uuid
+  teamId         String?   @db.Uuid
+  scheduledStart DateTime
+  scheduledEnd   DateTime
+  status         String    @default("not_started") @db.VarChar(12)
+  startedAt      DateTime?
+  completedAt    DateTime?
+  startLat       Float?
+  startLng       Float?
+  endLat         Float?
+  endLng         Float?
+  address        String?   @db.VarChar(255)
+  lat            Float?
+  lng            Float?
+  notes          String?   @db.VarChar(500)
+  /// Customer's own reference ("Internal Task ID"), unique per company when set (partial index in migration SQL).
+  internalId     String?   @db.VarChar(60)
+  /// panel | app | api
+  source         String    @default("panel") @db.VarChar(10)
+  /// Form values keyed by template field id, validated by validateTaskValues (packages/shared).
+  values         Json      @default("{}")
+  createdById    String?   @db.Uuid
+  updatedById    String?   @db.Uuid
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+
+  company  Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  template TaskTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  employee Employee?     @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  team     Team?         @relation(fields: [teamId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, scheduledStart])
+  @@index([employeeId, scheduledStart])
+  @@index([teamId])
+  @@index([templateId])
 }

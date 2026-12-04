@@ -5,3 +5,4 @@ export * from './settings.js';
 export * from './attendance.js';
 export * from './leaves.js';
 export * from './dashboard.js';
+export * from './tasks.js';

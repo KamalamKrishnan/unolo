@@ -57,10 +57,13 @@ export function describedBy(id: string, error?: string, hint?: ReactNode) {
   return error ? `${id}-error` : hint ? `${id}-hint` : undefined;
 }
 
-/** Shared control chrome so inputs, selects and date triggers line up exactly. */
+/**
+ * Shared control chrome so inputs, selects and date triggers line up exactly.
+ * min-h: Chrome can size a single-column grid row from a <button>'s content height and squash it (date fields on phones).
+ */
 export const controlClass = (opts: { error?: boolean; disabled?: boolean } = {}) =>
   cn(
-    'flex h-[38px] w-full min-w-0 items-center rounded-md border bg-white text-sm text-ink transition-colors',
+    'flex h-[38px] min-h-[38px] w-full min-w-0 items-center rounded-md border bg-white text-sm text-ink transition-colors',
     'placeholder:text-ink-placeholder focus-within:border-primary focus-within:ring-1 focus-within:ring-primary',
     opts.error ? 'border-danger' : 'border-line-input hover:border-gray-400',
     opts.disabled && 'cursor-not-allowed bg-gray-50 text-ink-muted hover:border-line-input',

@@ -139,8 +139,8 @@ export const MODULE_NAV: ModuleDef[] = [
     tabs: [
       { label: 'Overview', path: '/tasks', icon: BarChart3, permission: 'tasks:view', end: true },
       { label: 'Tasks Management', path: '/tasks/management', icon: ClipboardCheck, permission: 'tasks:view' },
-      { label: 'Routes', path: '/tasks/routes', icon: Route, permission: 'tasks:view' },
-      { label: 'PJP Requests', path: '/tasks/pjp-requests', icon: Clock, permission: 'tasks:view' },
+      { label: 'Routes', path: '/tasks/routes', icon: Route, permission: 'tasks:view', plannedStage: 'Stage 5 (Clients & Sites), as routes are lists of clients to visit' },
+      { label: 'PJP Requests', path: '/tasks/pjp-requests', icon: Clock, permission: 'tasks:view', plannedStage: 'Stage 5 (Clients & Sites), as journey plans are made of routes' },
     ],
   },
   {
