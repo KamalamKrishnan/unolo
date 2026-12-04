@@ -8,6 +8,7 @@ import { organization } from './organization.js';
 import { settings } from './settings.js';
 import { attendance } from './attendance.js';
 import { leaves } from './leaves.js';
+import { dashboard } from './dashboard.js';
 
 export const api = Router();
 
@@ -44,3 +45,6 @@ api.use(attendance);
 
 /* ---------- Leaves ---------- */
 api.use(leaves);
+
+/* ---------- Dashboard & tracking ---------- */
+api.use(dashboard);

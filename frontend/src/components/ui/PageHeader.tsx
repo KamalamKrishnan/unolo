@@ -53,7 +53,8 @@ export function PageHeader({ title, count, subtitle, breadcrumbs, backTo, backLa
   return (
     <header
       className={cn(
-        'flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2',
+        // shrink-0: pages sit in a fixed-height flex column; without it a header that wraps on mobile is squashed and its second row slides under the content.
+        'flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2',
         variant === 'card' && 'min-h-[54px] rounded-card border border-line bg-white px-4 py-2',
         variant === 'plain' && 'px-1 py-1',
         variant === 'bar' && 'border-b border-line bg-white px-6 py-3',

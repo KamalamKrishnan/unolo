@@ -88,7 +88,8 @@ This development machine has 7.7 GB RAM with about 0.5 GB free during test runs.
 - [ ] Settings, remaining: Attendance, Location Tracking, Odometer, Client Templates, Orders, Communication Rules, Compliance, Integrations (each needs its module first); SMS stays "not configured"
 - [x] **Attendance** (2026-12-03, branch `stage-5-attendance`): overview, shifts, muster, roster, regularisation, punches. Details below
 - [ ] Attendance, second pass: Settings → Attendance rules (late marks via grace period, auto sign-out, punch restrictions), punch photos and map (needs the mobile app / Dashboard map), bulk roster upload
-- [ ] Dashboard (overview, live location, timeline, card view)
+- [x] **Dashboard** (2026-12-04, branch `stage-5-dashboard`): overview, live location, timeline, card view, compliance. Details below
+- [ ] Dashboard, second pass: Site Attendance tab (needs Clients & Sites); Expense and Task overview cards (need those modules); activity badges on Card View (tasks, visits, expenses); purging old location pings; push delivery of compliance reminders (they reach the in-app inbox only; push isn't configured)
 - [x] **Leaves** (2026-12-03, branch `stage-5-leaves`): overview, leave requests, leave balance, comp off. Details below
 - [ ] Leaves, second pass: attachments on requests (needs file storage), bulk balance upload (CSV import), leave encashment, notifications to approvers (needs Notifications)
 - [ ] Tasks
@@ -269,6 +270,65 @@ This development machine has 7.7 GB RAM with about 0.5 GB free during test runs.
 - Visual check as Admin and Marketing Person on desktop and mobile: no console errors, no failed requests, no horizontal overflow.
 - Full suites: shared 5, backend 68, frontend 39 unit tests. Playwright: leaves 39/39 and shell 20/20 per run; attendance 33/33 re-run after the engine change.
 - First E2E run: 3 leaves tests failed on all viewports because of test selectors (card headings include their info button, status tabs are radios, and the adjust form shows both a summary and a field error). Fixed in the spec; the re-run passed 39/39.
+
+### Dashboard: what was built
+- **Data model:** migration `dashboard_tracking`. Adds:
+  - LocationPing (time, position, accuracy, battery, GPS on/off; unique per employee and time)
+  - DeviceReport (one per employee per day: app version, device, app and location settings, issues)
+  - Notification (an in-app inbox for reminders)
+- **Tracking API** for the field app:
+  - Location uploads in batches of up to 500. Duplicates are skipped and pings older than 7 days are refused, so a phone can safely resend after a lost connection.
+  - Device status reports merge into the day's report.
+  - The notification inbox (list, mark read).
+  - Someone with own scope can only send for themselves.
+- **Live status rules** (documented in [API_DOCUMENTATION.md](API_DOCUMENTATION.md)):
+  - The last location is the newer of the latest ping and today's latest punch with coordinates.
+  - "Inactive" means punched in, with nothing heard from the phone for 30 minutes.
+  - Staffing strength is people who punched today out of those expected to work (weekly offs and approved leave are excluded).
+- **Timeline** built from the day's pings:
+  - A halt is 10 minutes or more within 150 m of where it started.
+  - A gap is more than 15 minutes without data, or GPS off.
+  - Distance ignores jumps faster than 200 km/h and moves under 100 m.
+- **Frontend (five tabs, plus Site Attendance):**
+  - **Overview:** Real Time Status gauge, Punched In (Inactive), Staffing Strength, Teamwise Attendance; an employee table with a status filter and search; the off-duty list; daily average working hours by month; Attendance Status CSV download. Refreshes every 60 seconds.
+  - **Live Location:** employee list and map (OpenStreetMap behind the map service). Punch status counters, battery and GPS filters, search, and a link to each person's timeline. Refreshes every 30 seconds.
+  - **Card View:** the same data and filters as cards with battery, GPS and last place.
+  - **Timeline:** pick an employee and day. Shows distance, time tracked and halts; the route and stops on the map; a stop navigator; and playback with a position slider. Today's timeline refreshes every 30 seconds.
+  - **Compliance:** people with bad app or location settings yesterday, a per-day grid for 3–14 days, and "Notify" reminders for one person or everyone. Reminders have a 60-minute cooldown, name that person's actual issues, and land in the in-app inbox.
+  - **Site Attendance** shows a planned-stage notice: it needs Sites, which arrive with Clients & Sites.
+- **Seed:** synthetic routes for the last 7 days, sampled every 5 minutes between punches through invented "Demo Site" stops (about 9,500 pings). Device reports cover set scenarios: low battery, gone quiet, GPS off, no reports, and bad settings yesterday. Re-running the seed gives the same data.
+- **Permissions:** `dashboard:view` to see; `dashboard:export` for the CSV; `dashboard:edit` to send reminders. A Marketing Person sees only themselves and gets no download or reminder controls.
+
+### Dashboard: issues found and fixed during verification
+- Compliance reminders named no issues when the person's latest report had only the other kind. They now use the most recent report that has issues of that kind.
+- The Timeline opened on an employee with no data. It now opens on the user's own record, else someone active today.
+- **Clear filters left a filter in place** (Card View, Live Location, and the Employees page in Organization). It made two URL updates in a row, and the second started from the old URL. It now makes a single update.
+- **On mobile, the Overview's Attendance Status button couldn't be tapped.** The page header wrapped to two rows but was squashed to one, so the button slid under the first card. `PageHeader` no longer shrinks, which fixes every page that uses it.
+- Test-only fixes:
+  - a selector that broke on the stop badge text
+  - the site attendance check matched the hidden mobile sidebar
+  - the "Punched In (Inactive) Employees" card title was truncated and was shortened
+
+### Dashboard: verified
+- API: 6 integration tests covering:
+  - halt, gap and distance geometry (including GPS-off gaps and impossible jumps)
+  - uploads: duplicates stored once, stale and future pings refused, an invalid batch refused, own scope can't upload for others
+  - live, overview and CSV, including inactive and staffing rules; Marketing Person gets 403 on the CSV
+  - timeline and working hours (future day and month refused; own scope can't open someone else's timeline)
+  - device report merging, with unknown issues refused
+  - compliance grid, notify with cooldown, the reminder in the person's inbox
+- Browser, all three viewports (36 tests):
+  - overview status filter and CSV download
+  - live location search and the timeline link
+  - timeline metrics, stop navigation and playback on a seeded past day
+  - card view battery filter and Clear filters
+  - compliance View Names and Notify All
+  - site attendance notice
+  - axe on all five pages
+  - Marketing Person sees only themselves, with no controls, and their own timeline
+- Visual check as Admin and Marketing Person on desktop and mobile: no console errors and no horizontal overflow; the timeline route and playback were checked by eye.
+- First E2E run: 28 passed, 8 failed (the issues above). After the fixes: 36/36.
+- Full suites: type-checks clean; shared 5, backend 74, frontend 39 unit tests. One leaves backend test timed out under load in the full run and passed on its own in 4 seconds.
 
 ## Stage 7: Functional verification
 ## Stage 8: Visual refinement

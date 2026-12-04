@@ -4,3 +4,4 @@ export * from './organization.js';
 export * from './settings.js';
 export * from './attendance.js';
 export * from './leaves.js';
+export * from './dashboard.js';

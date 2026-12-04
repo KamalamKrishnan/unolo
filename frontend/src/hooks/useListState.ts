@@ -58,5 +58,7 @@ export function useListState<F extends string>(opts: { defaultSort?: string; def
     setSorting: (s: SortingState) => update({ sort: s[0] ? `${s[0].id}:${s[0].desc ? 'desc' : 'asc'}` : null }),
     setFilters: (f: Partial<Record<F, string[]>>) => update(f as Record<string, string[]>),
     clearFilters: () => update(Object.fromEntries(filterKeys.map((k) => [k, null]))),
+    /** Filters and search in one URL update (two separate updates would race: the second starts from the stale URL). */
+    clearAll: () => update({ ...Object.fromEntries(filterKeys.map((k) => [k, null])), q: null }),
   };
 }

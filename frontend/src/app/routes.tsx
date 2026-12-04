@@ -44,8 +44,18 @@ const LeaveOverviewPage = lazy(() => import('@/pages/leaves/OverviewPage'));
 const LeaveRequestsPage = lazy(() => import('@/pages/leaves/RequestsPage'));
 const LeaveBalancePage = lazy(() => import('@/pages/leaves/BalancePage'));
 const CompOffPage = lazy(() => import('@/pages/leaves/CompOffPage'));
+const DashboardOverviewPage = lazy(() => import('@/pages/dashboard/OverviewPage'));
+const LiveLocationPage = lazy(() => import('@/pages/dashboard/LiveLocationPage'));
+const TimelinePage = lazy(() => import('@/pages/dashboard/TimelinePage'));
+const CardViewPage = lazy(() => import('@/pages/dashboard/CardViewPage'));
+const CompliancePage = lazy(() => import('@/pages/dashboard/CompliancePage'));
 
 const SCREENS: Record<string, () => ReactNode> = {
+  '/': () => <DashboardOverviewPage />,
+  '/dashboard/live-location': () => <LiveLocationPage />,
+  '/dashboard/timeline': () => <TimelinePage />,
+  '/dashboard/card-view': () => <CardViewPage />,
+  '/dashboard/compliance': () => <CompliancePage />,
   '/attendance': () => <AttendanceOverviewPage />,
   '/attendance/shifts': () => <ShiftsPage />,
   '/attendance/muster': () => <MusterPage />,
@@ -89,7 +99,7 @@ const moduleRoutes: RouteObject[] = MODULE_NAV.map((m) => ({
   element: <ModuleLayout module={m} />,
   children: m.tabs.map((t) => {
     const screen = SCREENS[t.path];
-    const element = <RequirePermission permission={t.permission}>{screen ? withSuspense(screen()) : <PlannedScreen title={t.label} stage={m.plannedStage} />}</RequirePermission>;
+    const element = <RequirePermission permission={t.permission}>{screen ? withSuspense(screen()) : <PlannedScreen title={t.label} stage={t.plannedStage ?? m.plannedStage} />}</RequirePermission>;
     return t.path === '/' ? { index: true, element } : { path: toRel(t.path), element };
   }),
 }));

@@ -311,3 +311,43 @@ Balances are computed from the records on every read; nothing is stored as a run
 - **Balance** = entitlement − consumed (approved leave starting this year).
 - **Available** = balance − pending.
 - **Charged days:** working days only. Weekly offs (roster, then weekly pattern, then default) and non-optional holidays in the employee's holiday plan are not charged. A half-day session is 0.5.
+
+## Dashboard and tracking
+
+The dashboard reads use the same employee scope as Attendance. The tracking endpoints are what the mobile app writes to: location samples, phone health, and the reminders it fetches.
+
+| Permission | Allows |
+|---|---|
+| `dashboard:view` | Every dashboard `GET` below |
+| `dashboard:export` | Attendance Status CSV |
+| `dashboard:edit` | Send compliance reminders |
+| `attendance:create` | Upload location samples and phone health. The Attendance module must be on |
+| signed in, with an employee record | Read and mark your own reminders |
+
+| Area | Endpoints | Rules |
+|---|---|---|
+| Live status | `GET /dashboard/live?teamId=` | One row per active employee (up to 2000): today's punch `state` (`in`, `out`, `none`), day `status`, `offReason` (Weekly Off, Public Holiday, On Leave), first punch-in, last punch-out, the latest punch's `punchSource`, `lastLocation` and `inactive`. Times come as `{ at (ISO), date, time }` in the company time zone |
+| Overview | `GET /dashboard/overview?teamId=` | The live rows, plus `totals` (punched in, out, not punched, off duty, inactive), `staffing` (`present` / `expected`), `teams` (in and out per team) and `offDuty` |
+| | `GET /dashboard/working-hours?month=YYYY-MM` | Average hours per day of the month, up to today, over employees who worked that day. Future months: 400 |
+| | `GET /dashboard/attendance-status.csv?teamId=` | Today's status per employee: team, phone, punch times and source, inactive, last location, coordinates, last seen, battery. Formula-injection safe; audited |
+| Timeline | `GET /dashboard/timeline?employeeId&date` | One employee-day: `status`, `metrics` (attendance minutes including a punch-in still open today, tracked minutes, GPS distance in km, sample count), `device` (latest phone report within 7 days), `path` (GPS samples) and `events` (punches, halts, travel, gaps) in time order. Future dates: 400. Outside your scope: 404. Deactivated employees' history stays visible |
+| | `GET /dashboard/employees?search=` | Employee picker, under `dashboard:view` |
+| Compliance | `GET /dashboard/compliance?days=3..14&filter=all\|bad_app\|bad_location&teamId=` | Per employee: app version, device, the latest report's app and location state (`good`, `bad`, `none`), per-day states, and when they were last reminded. `badApp` and `badLocation` count people with bad settings **yesterday**, whatever the filter |
+| | `POST /dashboard/compliance/notify` `{ employeeIds, kind: app\|location }` → `{ sent, skipped }` | Stores a reminder per visible employee, naming the problems from their latest report of that kind. Anyone already reminded about the same kind within 60 minutes is skipped. Audited |
+| Tracking (mobile app) | `POST /tracking/locations` `{ employeeId?, pings: [{ recordedAt, lat, lng, accuracyM?, battery?, gpsOn?, address? }] }` → `{ accepted, duplicates, rejected }` | Up to 500 samples per upload. Leave out `employeeId` to upload for yourself. Only all-scope callers (API keys, admins) may name someone else; own-scope callers get 404 for others. Samples more than a minute in the future or older than 7 days are rejected. A sample already stored (same employee and `recordedAt`) counts as a duplicate, so offline batches can be re-sent safely |
+| | `POST /tracking/device-status` `{ employeeId?, reportedAt?, appVersion?, manufacturer?, model?, osVersion?, issues: [...] }` | Merged into that employee's company-local day. Issues accumulate, so a day stays bad once any report was bad. Version and device come from the latest report. Issue codes: `battery_optimisation`, `autostart_off`, `background_restricted`, `notifications_off` (app); `location_permission`, `gps_off`, `precise_location_off` (location). At most 2 days old |
+| | `GET /tracking/notifications`, `POST /tracking/notifications/:id/read` | Your own reminders, unread first, up to 50. There is no push provider: the app fetches these when it syncs |
+
+### Live status rules
+- **Last location:** the newer of the latest GPS sample (last 7 days) and today's latest punch that has coordinates. `source` says which one.
+- **Inactive:** punched in, with nothing from the phone for 30 minutes since the later of the punch-in and the last sample.
+- **Staffing strength:** employees who punched in today, out of those expected today. Expected excludes anyone not yet joined and anyone on a weekly off, public holiday or approved leave who hasn't punched.
+- Data refreshes by polling: every 30 seconds on Live Location, Card View and today's Timeline; every minute on the Overview. The reference pushes updates instead (see REFERENCE_AUDIT, "Realtime").
+
+### How the timeline is built
+From the day's samples, in time order:
+- **Halt:** a run of GPS samples that stays within 150 m of its first sample for at least 10 minutes. Its position is the run's average; its address is the first one any sample carried.
+- **Gap:** consecutive samples more than 15 minutes apart, or samples sent with GPS off (their position is stale). Adjacent gaps merge, and `gpsOff` marks the ones with GPS switched off.
+- **Travel:** everything else between halts. Distance is the sum of straight lines between samples, skipping jumps faster than 200 km/h (GPS glitches). Under 100 m counts as drift and is dropped.
+- **Time tracked:** the sum of sample-to-sample intervals that are 15 minutes or less, with GPS on.
+- **GPS distance:** the sum of the travel distances.

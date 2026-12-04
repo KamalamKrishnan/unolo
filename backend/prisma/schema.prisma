@@ -49,6 +49,9 @@ model Company {
   leaveRequests          LeaveRequest[]
   compOffRequests        CompOffRequest[]
   leaveAdjustments       LeaveAdjustment[]
+  locationPings          LocationPing[]
+  deviceReports          DeviceReport[]
+  notifications          Notification[]
 }
 
 /// Permission set. Built-in roles have a fixed `key`; custom roles have key = null.
@@ -191,6 +194,9 @@ model Employee {
   leaveRequests          LeaveRequest[]
   compOffRequests        CompOffRequest[]
   leaveAdjustments       LeaveAdjustment[]
+  locationPings          LocationPing[]
+  deviceReports          DeviceReport[]
+  notifications          Notification[]
 
   @@index([companyId, deletedAt])
   @@index([teamId])
@@ -662,4 +668,72 @@ model LeaveAdjustment {
   leaveType LeaveType @relation(fields: [leaveTypeId], references: [id], onDelete: Restrict)
 
   @@index([employeeId, leaveTypeId, cycleStart])
+}
+
+/// Location sample sent by the mobile app while an employee is tracked. Drives Live Location and Timeline.
+model LocationPing {
+  id         String   @id @default(uuid()) @db.Uuid
+  companyId  String   @db.Uuid
+  employeeId String   @db.Uuid
+  recordedAt DateTime
+  lat        Float
+  lng        Float
+  accuracyM  Float?
+  /// Battery percentage 0-100 at the time of the sample.
+  battery    Int?     @db.SmallInt
+  /// false = GPS was switched off; lat/lng are then the last known position.
+  gpsOn      Boolean  @default(true)
+  /// Address resolved on the device, when it has one.
+  address    String?  @db.VarChar(255)
+  createdAt  DateTime @default(now())
+
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  /// Offline batches are re-sent; the same sample is stored once.
+  @@unique([employeeId, recordedAt])
+  @@index([companyId, recordedAt])
+}
+
+/// Phone health for one employee-day, merged from the app's reports. A day stays bad once any report was bad.
+model DeviceReport {
+  id                 String   @id @default(uuid()) @db.Uuid
+  companyId          String   @db.Uuid
+  employeeId         String   @db.Uuid
+  /// Company-local date.
+  date               DateTime @db.Date
+  appVersion         String?  @db.VarChar(20)
+  manufacturer       String?  @db.VarChar(40)
+  model              String?  @db.VarChar(60)
+  osVersion          String?  @db.VarChar(20)
+  appSettingsOk      Boolean
+  locationSettingsOk Boolean
+  /// Issue codes, see DEVICE_ISSUES in packages/shared/src/dashboard.ts.
+  issues             String[] @default([])
+  reportedAt         DateTime
+
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, date])
+  @@index([companyId, date])
+}
+
+/// Message for an employee's app (e.g. a compliance reminder). The app fetches unread ones when it syncs.
+model Notification {
+  id          String    @id @default(uuid()) @db.Uuid
+  companyId   String    @db.Uuid
+  employeeId  String    @db.Uuid
+  /// compliance_app | compliance_location
+  kind        String    @db.VarChar(30)
+  title       String    @db.VarChar(120)
+  body        String    @db.VarChar(500)
+  createdById String?   @db.Uuid
+  createdAt   DateTime  @default(now())
+  readAt      DateTime?
+
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([employeeId, createdAt])
 }

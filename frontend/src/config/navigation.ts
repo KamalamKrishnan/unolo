@@ -57,6 +57,8 @@ export interface TabDef {
   permission: Permission;
   /** Match the path exactly (index tabs). */
   end?: boolean;
+  /** Overrides the module's plannedStage when this tab depends on another module. */
+  plannedStage?: string;
 }
 
 export interface ModuleDef {
@@ -83,7 +85,7 @@ export const MODULE_NAV: ModuleDef[] = [
       { label: 'Timeline', path: '/dashboard/timeline', icon: MapPinned, permission: 'dashboard:view' },
       { label: 'Card View', path: '/dashboard/card-view', icon: LayoutList, permission: 'dashboard:view' },
       { label: 'Compliance Status', path: '/dashboard/compliance', icon: Info, permission: 'dashboard:view' },
-      { label: 'Site Attendance', path: '/dashboard/site-attendance', icon: MapPin, permission: 'dashboard:view' },
+      { label: 'Site Attendance', path: '/dashboard/site-attendance', icon: MapPin, permission: 'dashboard:view', plannedStage: 'Stage 5 (Clients & Sites), as it needs sites' },
     ],
   },
   {

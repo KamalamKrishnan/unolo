@@ -9,7 +9,7 @@ export const ORIGIN = 'http://localhost:5173';
 export const PASSWORD = 'Test-pass-1234';
 
 export async function resetDb() {
-  await prisma.$executeRawUnsafe('TRUNCATE "LeaveRequest", "CompOffRequest", "LeaveAdjustment", "RegularisationRequest", "AttendanceOverride", "PunchEvent", "RosterEntry", "EmployeeWeeklyShift", "Shift", "AuditLog", "PasswordResetToken", "RefreshToken", "Employee", "Team", "Designation", "User", "Role", "CustomField", "SiteType", "ExpenseCategory", "LeavePolicyRule", "LeavePolicy", "LeaveType", "HolidayPlanHoliday", "HolidayPlan", "Holiday", "TaskTemplate", "ApiKey", "Company" CASCADE');
+  await prisma.$executeRawUnsafe('TRUNCATE "Notification", "DeviceReport", "LocationPing", "LeaveRequest", "CompOffRequest", "LeaveAdjustment", "RegularisationRequest", "AttendanceOverride", "PunchEvent", "RosterEntry", "EmployeeWeeklyShift", "Shift", "AuditLog", "PasswordResetToken", "RefreshToken", "Employee", "Team", "Designation", "User", "Role", "CustomField", "SiteType", "ExpenseCategory", "LeavePolicyRule", "LeavePolicy", "LeaveType", "HolidayPlanHoliday", "HolidayPlan", "Holiday", "TaskTemplate", "ApiKey", "Company" CASCADE');
 }
 
 let hash: string | undefined;

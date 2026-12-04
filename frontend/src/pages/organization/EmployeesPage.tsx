@@ -220,7 +220,7 @@ export default function EmployeesPage() {
         emptyDescription={ls.search || nFilters ? 'Try another search or clear the filters.' : 'Add your field team to start tracking attendance and visits.'}
         emptyAction={
           ls.search || nFilters ? (
-            <Button variant="outline" size="sm" onClick={() => { ls.setSearch(''); ls.clearFilters(); }}>
+            <Button variant="outline" size="sm" onClick={ls.clearAll}>
               Clear search and filters
             </Button>
           ) : undefined
