@@ -67,4 +67,6 @@ export const controlClass = (opts: { error?: boolean; disabled?: boolean } = {})
     'placeholder:text-ink-placeholder focus-within:border-primary focus-within:ring-1 focus-within:ring-primary',
     opts.error ? 'border-danger' : 'border-line-input hover:border-gray-400',
     opts.disabled && 'cursor-not-allowed bg-gray-50 text-ink-muted hover:border-line-input',
+    // Also when the input is disabled from outside, e.g. by a disabled <fieldset> (read-only forms).
+    'has-[:disabled]:cursor-not-allowed has-[:disabled]:bg-gray-50 has-[:disabled]:text-ink-muted',
   );

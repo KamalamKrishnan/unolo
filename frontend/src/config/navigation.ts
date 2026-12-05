@@ -85,7 +85,7 @@ export const MODULE_NAV: ModuleDef[] = [
       { label: 'Timeline', path: '/dashboard/timeline', icon: MapPinned, permission: 'dashboard:view' },
       { label: 'Card View', path: '/dashboard/card-view', icon: LayoutList, permission: 'dashboard:view' },
       { label: 'Compliance Status', path: '/dashboard/compliance', icon: Info, permission: 'dashboard:view' },
-      { label: 'Site Attendance', path: '/dashboard/site-attendance', icon: MapPin, permission: 'dashboard:view', plannedStage: 'Stage 5 (Clients & Sites), as it needs sites' },
+      { label: 'Site Attendance', path: '/dashboard/site-attendance', icon: MapPin, permission: 'dashboard:view', plannedStage: 'Stage 5, second pass (Dashboard): attendance at the sites from Clients & Sites' },
     ],
   },
   {
@@ -139,8 +139,8 @@ export const MODULE_NAV: ModuleDef[] = [
     tabs: [
       { label: 'Overview', path: '/tasks', icon: BarChart3, permission: 'tasks:view', end: true },
       { label: 'Tasks Management', path: '/tasks/management', icon: ClipboardCheck, permission: 'tasks:view' },
-      { label: 'Routes', path: '/tasks/routes', icon: Route, permission: 'tasks:view', plannedStage: 'Stage 5 (Clients & Sites), as routes are lists of clients to visit' },
-      { label: 'PJP Requests', path: '/tasks/pjp-requests', icon: Clock, permission: 'tasks:view', plannedStage: 'Stage 5 (Clients & Sites), as journey plans are made of routes' },
+      { label: 'Routes', path: '/tasks/routes', icon: Route, permission: 'tasks:view', plannedStage: 'Stage 5, second pass (Tasks): routes are lists of clients from Clients & Sites to visit' },
+      { label: 'PJP Requests', path: '/tasks/pjp-requests', icon: Clock, permission: 'tasks:view', plannedStage: 'Stage 5, second pass (Tasks): journey plans are made of routes over Clients & Sites' },
     ],
   },
   {

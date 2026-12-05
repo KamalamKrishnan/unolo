@@ -57,11 +57,11 @@
 | 49 | Order | Receipt template edit/reset | V | P2 | |
 | 50 | Expense | Overview KPIs + charts | V | P1 | |
 | 51 | Expense | Expense requests list, approve/reject, CSV | V/I | P1 | |
-| 52 | Clients | Clients list, filter drawer, saved filters, create/edit drawer, delete | V | P1 | Saved filters P2 |
-| 53 | Clients | Map view | V | P2 | |
-| 54 | Clients | Move to site / convert | I | P2 | |
-| 55 | Sites | Sites list/map, add/edit, delete | V | P1 | |
-| 56 | Geofences | List/map, create, purpose filter, delete, convert | V | P2 | |
+| 52 | Clients | Clients list, filter drawer, saved filters, create/edit drawer, delete | V | P1 | Built 2026-12-05 (list, sort, search, filter drawer, create/edit drawer with map pin, visibility, delete, CSV). Saved filters P2; fixed fields until Client Templates (row 64) |
+| 53 | Clients | Map view | V | P2 | Built 2026-12-05 (list beside map, up to 2000 pins, radius on selection) |
+| 54 | Clients | Move to site / convert | I | P2 | Built 2026-12-05: "Move to site" (interpreted: client becomes a site and leaves Clients). The reference "Convert" button (client template mapping) waits for row 64 |
+| 55 | Sites | Sites list/map, add/edit, delete | V | P1 | Built 2026-12-05. Deviation: add/edit in a drawer (reference: full page); circle radius only, no polygon drawing |
+| 56 | Geofences | List/map, create, purpose filter, delete, convert | V | P2 | Built 2026-12-05 (convert both ways). Purposes are labels: alerts and restrictions need Notifications/attendance rules. Reference "Tiers" and "Location Type" columns not built (meaning unknown; circles only) |
 | 57 | Reports | Download report catalogue → generate CSV/XLSX for date range | V/I | P1 | Each report card → parameter modal → file |
 | 58 | Reports | Scheduled reports CRUD | V/I | P2 | Scheduler runs in backend (node-cron) |
 | 59 | Reports | Custom reports + folders | V | P2 | |

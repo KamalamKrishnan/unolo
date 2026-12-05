@@ -83,18 +83,19 @@ This development machine has 7.7 GB RAM with about 0.5 GB free during test runs.
 
 ## Stage 5–6: Modules (frontend + API)
 - [x] **Organization** (2026-12-03, branch `stage-5-organization`). Details below
-- [ ] Organization, second pass: employee CSV import (bulk upload), Org Hierarchy chart view for admins, Work Location / Leave & Holidays / Custom Fields sections of the employee form (need Sites, leave policies and custom fields)
+- [ ] Organization, second pass: employee CSV import (bulk upload), Org Hierarchy chart view for admins, Work Location / Leave & Holidays / Custom Fields sections of the employee form (Sites now exist; these sections still need building, as do leave policies and custom fields)
 - [x] **Settings, first set** (2026-12-03, branch `stage-5-settings`). Details below
 - [ ] Settings, remaining: Attendance, Location Tracking, Odometer, Client Templates, Orders, Communication Rules, Compliance, Integrations (each needs its module first); SMS stays "not configured"
 - [x] **Attendance** (2026-12-03, branch `stage-5-attendance`): overview, shifts, muster, roster, regularisation, punches. Details below
 - [ ] Attendance, second pass: Settings → Attendance rules (late marks via grace period, auto sign-out, punch restrictions), punch photos and map (needs the mobile app / Dashboard map), bulk roster upload
 - [x] **Dashboard** (2026-12-04, branch `stage-5-dashboard`): overview, live location, timeline, card view, compliance. Details below
-- [ ] Dashboard, second pass: Site Attendance tab (needs Clients & Sites); Expense and Task overview cards (need those modules); activity badges on Card View (tasks, visits, expenses); purging old location pings; push delivery of compliance reminders (they reach the in-app inbox only; push isn't configured)
+- [ ] Dashboard, second pass: Site Attendance tab (Sites now exist; attendance at sites still needs building); Expense and Task overview cards (need those modules); activity badges on Card View (tasks, visits, expenses); purging old location pings; push delivery of compliance reminders (they reach the in-app inbox only; push isn't configured)
 - [x] **Leaves** (2026-12-03, branch `stage-5-leaves`): overview, leave requests, leave balance, comp off. Details below
 - [ ] Leaves, second pass: attachments on requests (needs file storage), bulk balance upload (CSV import), leave encashment, notifications to approvers (needs Notifications)
 - [x] **Tasks** (2026-12-04, branch `stage-5-tasks`): overview, tasks management, field-app task API. Details below
-- [ ] Tasks, second pass: Routes and PJP Requests (need Clients & Sites); a client on each task; photo and file fields (need file storage); bulk task upload (CSV import); Chats (needs the mobile app); extra columns per form field in the list
-- [ ] Clients & Sites
+- [ ] Tasks, second pass: Routes and PJP Requests (Clients & Sites now exist; routes and journey plans still need building); a client on each task; photo and file fields (need file storage); bulk task upload (CSV import); Chats (needs the mobile app); extra columns per form field in the list
+- [x] **Clients & Sites** (2026-12-05, branch `stage-5-clients`, not yet committed): clients, sites, geofences, map views, move and convert, CSV. Details below
+- [ ] Clients & Sites, second pass: Client Templates and custom client fields (Settings → Client Templates), the reference's "Convert" (client template mapping), saved filters, polygon sites, address search (needs a geocoding service), geofence alerts and punch restrictions (need Notifications and attendance rules), the reference's "Tiers" and "Location Type" columns, bulk upload (CSV import), clients on tasks, Site Attendance, Routes and PJP, client and site overlays on the live map
 - [ ] Orders & Products
 - [ ] Expenses
 - [ ] Reports (download catalogue)
@@ -296,7 +297,7 @@ This development machine has 7.7 GB RAM with about 0.5 GB free during test runs.
   - **Card View:** the same data and filters as cards with battery, GPS and last place.
   - **Timeline:** pick an employee and day. Shows distance, time tracked and halts; the route and stops on the map; a stop navigator; and playback with a position slider. Today's timeline refreshes every 30 seconds.
   - **Compliance:** people with bad app or location settings yesterday, a per-day grid for 3–14 days, and "Notify" reminders for one person or everyone. Reminders have a 60-minute cooldown, name that person's actual issues, and land in the in-app inbox.
-  - **Site Attendance** shows a planned-stage notice: it needs Sites, which arrive with Clients & Sites.
+  - **Site Attendance** shows a planned-stage notice. Sites now exist (Clients & Sites); attendance at sites is a second-pass item.
 - **Seed:** synthetic routes for the last 7 days, sampled every 5 minutes between punches through invented "Demo Site" stops (about 9,500 pings). Device reports cover set scenarios: low battery, gone quiet, GPS off, no reports, and bad settings yesterday. Re-running the seed gives the same data.
 - **Permissions:** `dashboard:view` to see; `dashboard:export` for the CSV; `dashboard:edit` to send reminders. A Marketing Person sees only themselves and gets no download or reminder controls.
 
@@ -353,7 +354,7 @@ This development machine has 7.7 GB RAM with about 0.5 GB free during test runs.
   - **Tasks Management:** today's agenda by default, earliest first. Search, date range, status, task type and team filters. The reference's columns, which can be hidden. New Task form; row menu; bulk Reschedule, Reassign and Delete; Download (CSV).
   - **Task drawer:** details, a map pin and the form (filled values, or empty until completion). Edit until started, Delete, and in development "Simulate start" and "Simulate completion" (fills the form as the app would).
   - **Dashboard:** a Task Status Overview card for today, shown to people with Tasks access.
-  - **Routes and PJP Requests** show a planned-stage notice: they are built from clients, which arrive with Clients & Sites.
+  - **Routes and PJP Requests** show a planned-stage notice. They are built from clients, which now exist (Clients & Sites); routes and journey plans are a second-pass item.
 - **Seed:** two more synthetic forms: Payment Collection, and Product Demo (North Zone only). About 950 tasks over the last 20 days and the next 6:
   - mostly completed, a quarter started late, a few missed
   - today's set in progress around now
@@ -392,9 +393,83 @@ This development machine has 7.7 GB RAM with about 0.5 GB free during test runs.
 - E2E (`e2e/tasks.spec.ts`, 9 tests per viewport; each viewport run on its own, no retries):
   - desktop 9/9, tablet 9/9, mobile 9/9
   - covered: create, edit, simulated start and completion with form values, delete; bulk reschedule and reassign; overview figures against the API; the Routes and PJP notices; the dashboard card; axe on both pages, the drawer and the form; the Marketing Person's scope, with no Download or Delete
-  - the shell spec (20 tests, desktop) still passes, including the check that Routes shows "Routes is not built yet". That is intended until Clients & Sites
+  - the shell spec (20 tests, desktop) still passes, including the check that Routes shows "Routes is not built yet". That is intended until the Tasks second pass (Clients & Sites, now built, only reworded the notice)
 - Full regression: backend 81/81, frontend 39/39, shared 5/5; typecheck clean in all three; production build succeeds.
 - Environment note: on this 8 GB machine, running all three viewports in one go can starve the E2E API, so pages stay on "Loading". Earlier combined runs failed this way with no app error. Run one viewport at a time locally; CI is unaffected.
+
+### Clients & Sites: what was built
+- **Data model:** migration `clients_sites`, with three tables, all soft-deleted:
+  - **Client:** name, optional Client ID, visibility (everyone, chosen teams or chosen employees), contact, address, optional pin with radius (default 100 m), "employee can override the address", category, description, created/updated by.
+  - **Site:** a required pin and radius, optional site type (from Settings → Site Types), optional Site ID, contact and address.
+  - **Geofence:** a circle (default 300 m) with a purpose: In-Out Notification, Work Restriction or Territory.
+  - Client IDs and Site IDs are unique per company, case-insensitively, among records not deleted (partial indexes).
+- **Scope and permissions:**
+  - All-scope users see every client.
+  - Own-scope users (the Marketing Person) see clients visible to everyone, to their teams or to them, plus the ones they created. They can only change and share the ones they created, and only with their own teams and reports.
+  - Delete and CSV need `clients:delete` and `clients:export`. The Marketing Person has neither.
+  - Sites and geofences are company-wide places: anyone with `clients:view` can see them, and `clients:create`/`clients:edit` allow adding and changing them.
+  - The module must be enabled for the company. API tokens can read but not write.
+- **API** (details in [API_DOCUMENTATION.md](API_DOCUMENTATION.md#clients--sites)):
+  - for each of clients, sites and geofences: list (search, filters, sort, paging), details, create, edit, bulk delete, CSV and map points
+  - clients: Move to site; sites: convert to geofences; geofences: convert to sites. Each bulk action reports what it did and what it skipped, and why.
+  - Settings → Site Types now refuses to delete a type that live sites use (409, with the count).
+- **Frontend:**
+  - **Clients:** search, a filter drawer (category, city, team, with or without location), the reference's columns (which can be hidden), and sorting.
+    - List and map views, with the view kept in the URL.
+    - Create and edit in a drawer, with a pin placed by clicking the map; Move to site; Delete; Download (CSV).
+    - Rows the user can't change open read-only.
+  - **Sites:** search, a site type filter, list and map, add and edit in a drawer, Convert to Geofence, Delete, Download.
+  - **Geofences:** purpose chips with counts, list and map, create and edit, Convert to Site, Delete, Download.
+  - **Map views:** the list sits beside the map (up to 2000 pins). Selecting a record shows its radius. A note shows how many records have no pin.
+- **Seed:** about 72 synthetic clients around a made-up centre (every 12th without a pin; some visible only to teams or to the Marketing Person), 8 sites over 4 site types, and 6 geofences. All are marked `DEMO-` and regenerated on each run.
+- **Shared components changed:**
+  - `Field` styles inputs inside a disabled fieldset as disabled.
+  - Map markers can have a tooltip title without a label chip.
+  - `DataTable` disables sort buttons while loading (see the fixes below).
+- **Not built (deferred, listed in the second-pass checklist above):**
+  - Client Templates and custom client fields; the reference's "Convert" (template mapping)
+  - saved filters, polygon sites, address search (needs a geocoding service), bulk upload
+  - geofence alerts and punch restrictions: purposes are labels until Notifications and attendance rules exist
+  - "Tiers" and "Location Type" columns: their meaning in the reference is unknown
+  - clients on tasks, Site Attendance, Routes, PJP, overlays on the live map
+
+### Clients & Sites: issues found and fixed during verification
+- **E2E admin login returned HTTP 500 (environment, not app or test code).** The API log for the failed run hadn't been kept, so this is traced by timestamps:
+  - The failed run ended at 12:25:01 UTC on 2026-12-04. The Postgres container's log shows "database system was shut down" at 12:24:55 UTC, so the login reached the API while the database was down.
+  - On 2026-12-05 the API logged one more failure, "Can't reach database server at 127.0.0.1:5432", in the session check. The container was up (RestartCount 0, not OOM-killed), so the connection through Docker dropped briefly. This happened on an 8 GB machine with about 500 MB free. No request failed this way in the runs after it.
+  - Playwright used to discard the API's output, which is why the first failure left no log. The E2E config now pipes the API's warnings and errors into the test output (`LOG_LEVEL=warn`).
+  - If a run fails at login, check `docker ps` and the database first.
+- **App: the client, site and geofence forms could lose what was being typed.** Each drawer reset whenever its record object changed. A background refetch of the list produces a new object for the same record, which reset the form and saved an empty description (seen on mobile). The drawers now reset only when they open or show another record.
+- **App: the list could stay stale after a save.** If a save landed while a new search was still loading, the invalidation joined that first fetch (TanStack Query restarts in-flight fetches only for queries that already have data). That fetch had read the rows before the save. Saves now cancel in-flight place queries before invalidating.
+- **App, shared `DataTable` (existed before this module; affects every list page):** clicking a column header while the table showed loading placeholders cleared the sort instead of reversing it. With no rows, the table assumes a number column, which sorts descending first. The functional check reproduced this in 6 of 13 immediate clicks on Clients. Sort buttons are now disabled until rows arrive, and 16/16 immediate clicks then worked. A header clicked on a loaded but empty result can still clear the sort; this is minor and left as is.
+- **App: Settings → Site Types** deleted types that sites still used. It now refuses with the count, and the confirm dialog shows the message.
+- Layout fixes: cramped table columns on desktop; the map's list overflowed the map; the pin picker kept the previous record's view; read-only fields looked editable; geofence purpose hints promised alerts that aren't built.
+- Test-only fixes:
+  - exact text and role locators ("Name" also matched "Contact name")
+  - waiting for the searched row before select-all
+  - the map test compares with the list item it picked
+  - the filter drawer is opened through its "Category" button
+  - the Marketing Person's row is matched by its exact name
+
+### Clients & Sites: verified
+- API: 7 integration tests (`backend/test/clients.test.ts`), all passing:
+  - validation (required fields, coordinate pairs, visibility lists, unique Client ID)
+  - list search, filters, sorting (including unknown and malicious sort values), paging, CSV and map points
+  - the Marketing Person's scope and edit limits
+  - Move to site, with its skip reasons
+  - sites and geofences: create, edit, filter, convert both ways, the site type in-use guard
+  - geofence purposes, chips, CSV and delete
+  - the module requirement and read-only API tokens
+- E2E (`e2e/clients.spec.ts`, 9 tests per viewport; each viewport run on its own, no retries): desktop 9/9, tablet 9/9, mobile 9/9 after the fixes above.
+  - Covered: create with a map pin, edit, Move to site, delete; sites to geofences and back; purpose chips; the map view; the category filter and CSV contents; axe on the three pages and the client form; the Marketing Person's scope, read-only rows and missing Delete/Download.
+- Functional check (a scripted browser run as Admin and as Marketing Person against the E2E servers): 17 checks, all passing:
+  - Name, Site Type and Radius header sorting against the API's order
+  - search and the "without location" filter
+  - geofence chip counts
+  - Settings refusing to delete a site type in use
+  - the Marketing Person: can create; no Download or Delete; fewer clients than the admin; no Settings → Site Types
+  - no console errors other than the expected 409
+- Full regression: backend 88/88, frontend 39/39, shared 5/5; typecheck clean in all three; production build succeeds; after every fix, the full desktop E2E suite (all modules, 103 tests) passed 103/103, and Clients & Sites passed 9/9 again on tablet and mobile. No retries, and no API errors beyond the database blip described above.
 
 ## Stage 7: Functional verification
 ## Stage 8: Visual refinement

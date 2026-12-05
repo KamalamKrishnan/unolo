@@ -1,7 +1,7 @@
 import type { ExpenseCategory } from '@prisma/client';
 import { API_KEY_MODULES, type ApiKeyDTO, type ApiKeyInput, type CreatedApiKey, type ExpenseCategoryDTO, type ExpenseCategoryInput, type ModuleKey, type SiteTypeDTO, type SiteTypeInput } from '@fieldops/shared';
 import { prisma } from '../../db.js';
-import { AppError, notFound } from '../../utils/errors.js';
+import { AppError, conflict, notFound } from '../../utils/errors.js';
 import { randomToken, sha256 } from '../../utils/crypto.js';
 import { audit, type ClientInfo } from '../audit.js';
 
@@ -28,9 +28,12 @@ export async function saveSiteType(companyId: string, input: SiteTypeInput, id?:
 }
 
 export async function deleteSiteType(companyId: string, id: string) {
-  // Sites (Clients & Sites module) will reference site types; deletion will be blocked once they exist.
-  const n = await prisma.siteType.deleteMany({ where: { id, companyId } });
-  if (n.count === 0) throw notFound('Site type not found.');
+  const type = await prisma.siteType.findFirst({ where: { id, companyId }, select: { id: true } });
+  if (!type) throw notFound('Site type not found.');
+  const inUse = await prisma.site.count({ where: { siteTypeId: id, deletedAt: null } });
+  if (inUse) throw conflict(`${inUse} site${inUse === 1 ? ' uses' : 's use'} this site type. Change their type first.`);
+  // Deleted sites keep no link to a removed type.
+  await prisma.$transaction([prisma.site.updateMany({ where: { siteTypeId: id }, data: { siteTypeId: null } }), prisma.siteType.delete({ where: { id } })]);
 }
 
 /* ---------------- Expense categories ---------------- */

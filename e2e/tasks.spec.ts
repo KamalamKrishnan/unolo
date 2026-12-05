@@ -142,7 +142,7 @@ test.describe('tasks (admin)', () => {
     await expect(page.getByText(`completed · ${api.counts.completed} of ${api.counts.total} tasks`)).toBeVisible();
   });
 
-  test('routes and PJP requests wait for Clients & Sites', async ({ page }) => {
+  test('routes and PJP requests are planned for the second pass, on top of Clients & Sites', async ({ page }) => {
     for (const path of ['/tasks/routes', '/tasks/pjp-requests']) {
       await page.goto(path);
       await expect(page.getByText(/is not built yet/)).toBeVisible();

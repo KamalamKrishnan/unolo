@@ -226,8 +226,11 @@ export function DataTable<T>({
                       {h.isPlaceholder ? null : canSort ? (
                         <button
                           type="button"
+                          // Not while loading: with no rows yet, the table can't tell a text column from a number
+                          // column, so a click would clear the sort instead of reversing it.
+                          disabled={loading}
                           onClick={h.column.getToggleSortingHandler()}
-                          className="group inline-flex items-center gap-1 rounded hover:text-ink"
+                          className="group inline-flex items-center gap-1 rounded hover:text-ink disabled:cursor-default"
                         >
                           {label}
                           {dir === 'asc' ? (

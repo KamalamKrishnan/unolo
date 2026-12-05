@@ -396,3 +396,41 @@ Stored as `not_started`, `in_progress` or `completed`. **Delayed** is worked out
 | Checkbox | a list of options |
 | Location | `{ lat, lng }` |
 | Image, File | not stored (file storage isn't configured) |
+
+## Clients & Sites
+
+**Clients** are customer places field staff visit. **Sites** are the company's own places (warehouses, stores, offices), each with a site type from Settings → Site Types. **Geofences** are circular areas with a purpose. Every place has a pin (latitude, longitude) and a radius in metres (10–5000). Clients may have no pin yet; sites and geofences always have one.
+
+Scope: all-scope callers see every client. Own-scope callers see clients visible to everyone, to their team or a report's team, to themselves or a report, and the clients they created. They can change only the clients they created; others come back with `editable: false`. They can only make a client visible to their own teams and to employees they manage. Sites and geofences are company-wide: everyone with `clients:view` sees all of them.
+
+API access tokens can read (and export, if granted) but never change Clients & Sites: records keep who created and changed them.
+
+| Permission | Allows |
+|---|---|
+| `clients:view` | Every `GET` below except the CSVs |
+| `clients:create` | New clients, sites and geofences |
+| `clients:edit` | Edit; move clients to sites; convert sites ↔ geofences |
+| `clients:delete` | Delete (soft) |
+| `clients:export` | CSVs |
+
+| Area | Endpoints | Rules |
+|---|---|---|
+| Clients | `GET /clients?search&category&city&teamId&location&sort&page&pageSize` | Search matches name, Client ID, contact name and number, address, city and pin code (every word must match). `category` and `city` take comma-separated values. `teamId`: visible to those teams (everyone-visible clients included). `location`: `all`, `has` (has a pin) or `none`. `sort`: `name`, `code`, `city`, `category`, `createdAt`, `updatedAt` with `:asc`/`:desc`; unknown fields fall back to name |
+| | `GET /clients/:id`, `GET /clients/options` | One client (404 outside your scope); the categories and cities in use, and the teams and employees you may make clients visible to |
+| | `GET /clients/map?…` | The same filters: up to 2000 pins as `{ points, total, withoutLocation }` |
+| | `GET /clients.csv?…` | The same filters and sort, up to 10,000 rows. Formula-injection safe; audited |
+| | `POST /clients`, `PUT /clients/:id` `{ name, code?, visibility: everyone\|teams\|employees, visibleTeamIds?, visibleEmployeeIds?, contactName, countryCode?, contactNumber?, email?, address?, city?, state?, country?, pincode?, lat?, lng?, radius?, canOverrideAddress?, category?, description? }` | Name 2–100 and contact name required. Latitude and longitude come as a pair. A contact number needs a country code. Category and city can't contain commas (they are filters). Visibility lists are required for their mode and cleared otherwise. Client ID is unique per company among clients not deleted (case-insensitive). Own-scope: 403 when editing someone else's client. Audited |
+| | `POST /clients/bulk/delete` `{ ids }` | Up to 200. Own-scope callers' other people's clients are skipped. Audited |
+| | `POST /clients/bulk/move-to-site` `{ ids, siteTypeId? }` | Each client becomes a site (name, ID, address, pin, radius, contact kept) and is removed from Clients, one transaction per client. Skipped: no pin, Client ID already used as a Site ID, or (own-scope) not yours. Audited |
+| Sites | `GET /sites?search&siteTypeId&sort&page&pageSize`, `GET /sites/:id`, `GET /sites/map?…`, `GET /sites.csv?…`, `GET /sites/options` | Search matches name, Site ID, address, city, contact and site type. `sort`: `name`, `code`, `siteType`, `createdAt`, `updatedAt`. Options: the site types (readable without Settings access) |
+| | `POST /sites`, `PUT /sites/:id` `{ name, code?, siteTypeId?, address?, city?, pincode?, lat, lng, radius?, email?, description?, contactName?, countryCode?, contactNumber? }` | Pin required. Site ID unique per company among sites not deleted. Audited |
+| | `POST /sites/bulk/delete` `{ ids }`, `POST /sites/bulk/convert` `{ ids, purpose }` | Convert: each site becomes a geofence with the same name, pin, radius and description, and is removed from Sites. Audited |
+| Geofences | `GET /geofences?search&purpose&sort&page&pageSize`, `GET /geofences/:id`, `GET /geofences/map?…`, `GET /geofences.csv?…`, `GET /geofences/counts?search` | `purpose`: `notification` (In-Out Notification), `restriction` (Work Restriction), `territory` or `all`. `sort`: `name`, `purpose`, `radius`, `createdAt`, `updatedAt`. Counts per purpose for the filter chips |
+| | `POST /geofences`, `PUT /geofences/:id` `{ name, purpose, address?, lat, lng, radius?, description? }` | Default radius 300 m. Audited |
+| | `POST /geofences/bulk/delete` `{ ids }`, `POST /geofences/bulk/convert` `{ ids, siteTypeId? }` | Convert: each geofence becomes a site and is removed from Geofences. Audited |
+
+Bulk results: `{ done, skipped: [{ name, reason }] }`.
+
+**Site types in use:** `DELETE /settings/site-types/:id` returns 409 while live sites use the type ("N sites use this site type"). Deleted sites are detached so the type can then be removed.
+
+**Not built yet:** geofence purposes are labels. Arrival/departure alerts and punch restrictions based on them need Notifications and attendance rules. Clients use fixed fields: Client Templates (Settings) and custom client fields are a second-pass item. There is no address search (it needs a geocoding service); pins are placed on the map or typed.

@@ -6,3 +6,4 @@ export * from './attendance.js';
 export * from './leaves.js';
 export * from './dashboard.js';
 export * from './tasks.js';
+export * from './clients.js';

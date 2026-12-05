@@ -117,8 +117,8 @@ export default function LeafletMapView({
             key={m.id}
             position={m.position}
             icon={iconFor(m, m.id === selectedId)}
-            title={m.label}
-            alt={m.label ?? (m.number !== undefined ? `Stop ${m.number}` : 'Location')}
+            title={m.label ?? m.title}
+            alt={m.label ?? m.title ?? (m.number !== undefined ? `Stop ${m.number}` : 'Location')}
             keyboard
             zIndexOffset={m.id === selectedId ? 1000 : 0}
             eventHandlers={{ click: () => onMarkerClick?.(m.id) }}

@@ -53,6 +53,9 @@ model Company {
   deviceReports          DeviceReport[]
   notifications          Notification[]
   tasks                  Task[]
+  clients                Client[]
+  sites                  Site[]
+  geofences              Geofence[]
 }
 
 /// Permission set. Built-in roles have a fixed `key`; custom roles have key = null.
@@ -293,6 +296,7 @@ model SiteType {
   updatedAt DateTime @updatedAt
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  sites   Site[]
 
   @@unique([companyId, name])
 }
@@ -786,4 +790,100 @@ model Task {
   @@index([employeeId, scheduledStart])
   @@index([teamId])
   @@index([templateId])
+}
+
+/// A customer place that field staff visit (Clients & Sites → Clients).
+/// Client ID is unique per company when set (partial index in migration SQL).
+model Client {
+  id                 String    @id @default(uuid()) @db.Uuid
+  companyId          String    @db.Uuid
+  name               String    @db.VarChar(100)
+  code               String?   @db.VarChar(45)
+  /// everyone | teams | employees: who in the field sees it
+  visibility         String    @default("everyone") @db.VarChar(10)
+  visibleTeamIds     String[]  @db.Uuid
+  visibleEmployeeIds String[]  @db.Uuid
+  contactName        String?   @db.VarChar(60)
+  countryCode        String?   @db.VarChar(5)
+  contactNumber      String?   @db.VarChar(15)
+  email              String?   @db.VarChar(60)
+  address            String?   @db.VarChar(255)
+  city               String?   @db.VarChar(60)
+  state              String?   @db.VarChar(60)
+  country            String?   @db.VarChar(60)
+  pincode            String?   @db.VarChar(10)
+  lat                Float?
+  lng                Float?
+  /// Metres around the pin that count as being at the client.
+  radius             Int       @default(100)
+  /// Employees may correct the address from the app.
+  canOverrideAddress Boolean   @default(false)
+  category           String?   @db.VarChar(50)
+  description        String?   @db.VarChar(500)
+  createdById        String?   @db.Uuid
+  updatedById        String?   @db.Uuid
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  deletedAt          DateTime?
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, name])
+  @@index([companyId, category])
+  @@index([companyId, city])
+}
+
+/// A company place such as a warehouse or office (Clients & Sites → Sites). Always has a position.
+/// Site ID is unique per company when set (partial index in migration SQL).
+model Site {
+  id            String    @id @default(uuid()) @db.Uuid
+  companyId     String    @db.Uuid
+  name          String    @db.VarChar(100)
+  code          String?   @db.VarChar(45)
+  siteTypeId    String?   @db.Uuid
+  address       String?   @db.VarChar(255)
+  city          String?   @db.VarChar(60)
+  pincode       String?   @db.VarChar(10)
+  lat           Float
+  lng           Float
+  radius        Int       @default(100)
+  email         String?   @db.VarChar(60)
+  description   String?   @db.VarChar(500)
+  contactName   String?   @db.VarChar(60)
+  countryCode   String?   @db.VarChar(5)
+  contactNumber String?   @db.VarChar(15)
+  createdById   String?   @db.Uuid
+  updatedById   String?   @db.Uuid
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime?
+
+  company  Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  siteType SiteType? @relation(fields: [siteTypeId], references: [id], onDelete: Restrict)
+
+  @@index([companyId, name])
+  @@index([siteTypeId])
+}
+
+/// A circular area with a purpose (Clients & Sites → Geofences).
+model Geofence {
+  id          String    @id @default(uuid()) @db.Uuid
+  companyId   String    @db.Uuid
+  name        String    @db.VarChar(100)
+  /// notification | restriction | territory
+  purpose     String    @db.VarChar(12)
+  address     String?   @db.VarChar(255)
+  lat         Float
+  lng         Float
+  radius      Int       @default(300)
+  description String?   @db.VarChar(500)
+  createdById String?   @db.Uuid
+  updatedById String?   @db.Uuid
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, purpose])
 }

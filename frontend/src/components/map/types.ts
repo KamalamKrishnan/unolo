@@ -9,6 +9,8 @@ export interface MapMarker {
   position: LatLng;
   /** Text shown in a label chip next to the marker (reference: employee name on Live Location). */
   label?: string;
+  /** Tooltip and accessible name when there is no label chip (dense maps such as client lists). */
+  title?: string;
   tone?: MarkerTone;
   /** Renders a numbered pin instead of a dot (reference: Timeline stops 1, 2, 3…). */
   number?: number;

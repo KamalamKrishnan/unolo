@@ -10,6 +10,7 @@ import { attendance } from './attendance.js';
 import { leaves } from './leaves.js';
 import { dashboard } from './dashboard.js';
 import { tasks } from './tasks.js';
+import { clients } from './clients.js';
 
 export const api = Router();
 
@@ -52,3 +53,4 @@ api.use(dashboard);
 
 /* ---------- Tasks ---------- */
 api.use(tasks);
+api.use(clients);

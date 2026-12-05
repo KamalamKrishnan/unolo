@@ -51,6 +51,9 @@ const CardViewPage = lazy(() => import('@/pages/dashboard/CardViewPage'));
 const CompliancePage = lazy(() => import('@/pages/dashboard/CompliancePage'));
 const TasksOverviewPage = lazy(() => import('@/pages/tasks/OverviewPage'));
 const TasksManagementPage = lazy(() => import('@/pages/tasks/ManagementPage'));
+const ClientsPage = lazy(() => import('@/pages/clients/ClientsPage'));
+const SitesPage = lazy(() => import('@/pages/clients/SitesPage'));
+const GeofencesPage = lazy(() => import('@/pages/clients/GeofencesPage'));
 
 const SCREENS: Record<string, () => ReactNode> = {
   '/': () => <DashboardOverviewPage />,
@@ -60,6 +63,9 @@ const SCREENS: Record<string, () => ReactNode> = {
   '/dashboard/compliance': () => <CompliancePage />,
   '/tasks': () => <TasksOverviewPage />,
   '/tasks/management': () => <TasksManagementPage />,
+  '/clients-sites/clients': () => <ClientsPage />,
+  '/clients-sites/sites': () => <SitesPage />,
+  '/clients-sites/geofences': () => <GeofencesPage />,
   '/attendance': () => <AttendanceOverviewPage />,
   '/attendance/shifts': () => <ShiftsPage />,
   '/attendance/muster': () => <MusterPage />,

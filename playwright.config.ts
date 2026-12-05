@@ -34,8 +34,11 @@ export default defineConfig({
       url: `http://127.0.0.1:${API_PORT}/api/v1/health`,
       reuseExistingServer: !process.env.CI,
       timeout: 180_000,
+      // Show the API's warnings and errors in the test output (request logs stay quiet), so a 500 can be diagnosed.
+      stdout: 'pipe',
       env: {
         NODE_ENV: 'test',
+        LOG_LEVEL: 'warn',
         PORT: String(API_PORT),
         DATABASE_URL: process.env.E2E_DATABASE_URL ?? 'postgresql://fieldops:fieldops_local_only@127.0.0.1:5432/fieldops_e2e?schema=public',
         JWT_ACCESS_SECRET: 'e2e-only-secret-not-used-anywhere-else-0123456789',
