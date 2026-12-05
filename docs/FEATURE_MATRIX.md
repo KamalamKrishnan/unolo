@@ -51,10 +51,10 @@
 | 43 | Tasks | Chats | U | X | Requires mobile app counterpart |
 | 44 | Settings | Task template form builder | V | P1 | Field types listed in PAGE_INVENTORY |
 | 45 | Targets | Create/list targets + overview | V/I | P2 | Empty in reference; minimal interpretation |
-| 46 | Order | Products CRUD | V | P1 | |
-| 47 | Order | Orders list, totals, filter | V | P1 | Orders are created by mobile app; seeded + admin create (I) |
-| 48 | Order | Overview charts | V | P2 | |
-| 49 | Order | Receipt template edit/reset | V | P2 | |
+| 46 | Order | Products CRUD | V | P1 | Built 2026-12-05: the reference columns, search, filter drawer (category, tax, discount), sort, add/edit drawer, delete (soft), CSV. SKU IDs unique per company ignoring case. Not built: SKU images (need file storage) and the upload button (CSV import, deferred in every module) |
+| 47 | Order | Orders list, totals, filter | V | P1 | Built 2026-12-05: the reference columns, search, date range, Orders / SKU Details toggle, filter drawer (status, team, employee), sort, Total Quantity / Total Value, CSV for both views. No panel order creation (the reference has none): orders come from the field-app API, the development simulator and the seed. **Inferred** (reference tenant had no orders): statuses Pending → Approved / Rejected, Cancelled, with approve/reject/cancel in an order drawer; the SKU Details columns; the order drawer and printable receipt; payments (collections) as records with amount and date |
+| 48 | Order | Overview charts | V | P2 | Built 2026-12-05: the four KPI cards with change against yesterday, Orders Overview line, Order Stats by team and by status, Top Performing Products by value with search, Orders Summary grouped by product with date range and CSV. **Inferred:** the KPI definitions, metric options (Order Quantity, Order Value) and periods (This Week, This Month); the summary groups by product only (the only grouping seen) |
+| 49 | Order | Receipt template edit/reset | V | P2 | Built 2026-12-05: in-place editing of title, company name, address and terms on the reference layout, Save, Reset to default; the logo comes from Settings → Account |
 | 50 | Expense | Overview KPIs + charts | V | P1 | |
 | 51 | Expense | Expense requests list, approve/reject, CSV | V/I | P1 | |
 | 52 | Clients | Clients list, filter drawer, saved filters, create/edit drawer, delete | V | P1 | Built 2026-12-05 (list, sort, search, filter drawer, create/edit drawer with map pin, visibility, delete, CSV). Saved filters P2; fixed fields until Client Templates (row 64) |
@@ -66,7 +66,7 @@
 | 58 | Reports | Scheduled reports CRUD | V/I | P2 | Scheduler runs in backend (node-cron) |
 | 59 | Reports | Custom reports + folders | V | P2 | |
 | 60 | Settings | Account (timezone, currency, display tz, logo, password) | V | P1 | |
-| 61 | Settings | Attendance / Location / Odo / Orders team-level settings | V/I | P2 | Stored as JSON preferences per team |
+| 61 | Settings | Attendance / Location / Odo / Orders team-level settings | V/I | P2 | Orders built 2026-12-05 (a table per team, not JSON): Collection Module, Discount Allowed and "Do not allow order outside task" are enforced by the order API; Copy Team Settings. OTP and Custom recipients are shown disabled: they need SMS and customer email. Attendance, Location and Odometer still to come |
 | 62 | Settings | Leaves & Holidays: leave types, policies, approval, holidays, holiday plans | V/I | P1 | |
 | 63 | Settings | Expense categories & limits | V | P1 | |
 | 64 | Settings | Client templates + mapping | V | P2 | |

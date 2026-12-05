@@ -11,6 +11,7 @@ import { leaves } from './leaves.js';
 import { dashboard } from './dashboard.js';
 import { tasks } from './tasks.js';
 import { clients } from './clients.js';
+import { ordersRouter } from './orders.js';
 
 export const api = Router();
 
@@ -54,3 +55,4 @@ api.use(dashboard);
 /* ---------- Tasks ---------- */
 api.use(tasks);
 api.use(clients);
+api.use(ordersRouter);

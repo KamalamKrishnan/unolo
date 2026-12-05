@@ -54,6 +54,11 @@ const TasksManagementPage = lazy(() => import('@/pages/tasks/ManagementPage'));
 const ClientsPage = lazy(() => import('@/pages/clients/ClientsPage'));
 const SitesPage = lazy(() => import('@/pages/clients/SitesPage'));
 const GeofencesPage = lazy(() => import('@/pages/clients/GeofencesPage'));
+const OrdersOverviewPage = lazy(() => import('@/pages/orders/OverviewPage'));
+const OrdersPage = lazy(() => import('@/pages/orders/OrdersPage'));
+const ProductsPage = lazy(() => import('@/pages/orders/ProductsPage'));
+const ReceiptTemplatePage = lazy(() => import('@/pages/orders/ReceiptTemplatePage'));
+const OrdersSettingsPage = lazy(() => import('@/pages/settings/OrdersSettingsPage'));
 
 const SCREENS: Record<string, () => ReactNode> = {
   '/': () => <DashboardOverviewPage />,
@@ -66,6 +71,11 @@ const SCREENS: Record<string, () => ReactNode> = {
   '/clients-sites/clients': () => <ClientsPage />,
   '/clients-sites/sites': () => <SitesPage />,
   '/clients-sites/geofences': () => <GeofencesPage />,
+  '/orders': () => <OrdersOverviewPage />,
+  '/orders/list': () => <OrdersPage />,
+  '/orders/products': () => <ProductsPage />,
+  '/orders/receipt-template': () => <ReceiptTemplatePage />,
+  '/settings/orders': () => <OrdersSettingsPage />,
   '/attendance': () => <AttendanceOverviewPage />,
   '/attendance/shifts': () => <ShiftsPage />,
   '/attendance/muster': () => <MusterPage />,

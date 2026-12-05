@@ -56,6 +56,10 @@ model Company {
   clients                Client[]
   sites                  Site[]
   geofences              Geofence[]
+  products               Product[]
+  orders                 Order[]
+  receiptTemplate        ReceiptTemplate?
+  orderSequence          OrderSequence?
 }
 
 /// Permission set. Built-in roles have a fixed `key`; custom roles have key = null.
@@ -129,11 +133,13 @@ model Team {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  company   Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  parent    Team?      @relation("TeamTree", fields: [parentId], references: [id], onDelete: Restrict)
-  children  Team[]     @relation("TeamTree")
-  employees Employee[]
-  tasks     Task[]
+  company       Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  parent        Team?              @relation("TeamTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children      Team[]             @relation("TeamTree")
+  employees     Employee[]
+  tasks         Task[]
+  orders        Order[]
+  orderSettings TeamOrderSettings?
 
   @@unique([companyId, name])
   @@index([parentId])
@@ -203,6 +209,7 @@ model Employee {
   deviceReports          DeviceReport[]
   notifications          Notification[]
   tasks                  Task[]
+  orders                 Order[]
 
   @@index([companyId, deletedAt])
   @@index([teamId])
@@ -785,6 +792,7 @@ model Task {
   template TaskTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
   employee Employee?     @relation(fields: [employeeId], references: [id], onDelete: SetNull)
   team     Team?         @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  orders   Order[]
 
   @@index([companyId, scheduledStart])
   @@index([employeeId, scheduledStart])
@@ -827,6 +835,7 @@ model Client {
   deletedAt          DateTime?
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  orders  Order[]
 
   @@index([companyId, name])
   @@index([companyId, category])
@@ -886,4 +895,157 @@ model Geofence {
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@index([companyId, purpose])
+}
+
+/// A product (SKU) sold through orders (Order → Products). SKU ID is unique per company among
+/// products not deleted, ignoring case (partial index in migration SQL).
+model Product {
+  id                 String    @id @default(uuid()) @db.Uuid
+  companyId          String    @db.Uuid
+  name               String    @db.VarChar(100)
+  code               String    @db.VarChar(45)
+  description        String?   @db.VarChar(500)
+  category           String?   @db.VarChar(50)
+  listPrice          Decimal   @db.Decimal(12, 2)
+  taxApplicable      Boolean   @default(false)
+  taxPct             Decimal   @default(0) @db.Decimal(5, 2)
+  discountApplicable Boolean   @default(false)
+  maxDiscountPct     Decimal   @default(0) @db.Decimal(5, 2)
+  createdById        String?   @db.Uuid
+  updatedById        String?   @db.Uuid
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  deletedAt          DateTime?
+
+  company Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  items   OrderItem[]
+
+  @@index([companyId, name])
+  @@index([companyId, category])
+}
+
+/// An order placed in the field (mobile app API, simulator or seed). Statuses: pending, approved,
+/// rejected, cancelled. Money is stored exactly; `collected` is the sum of the order's payments and is
+/// changed only in the same transaction as them.
+model Order {
+  id            String    @id @default(uuid()) @db.Uuid
+  companyId     String    @db.Uuid
+  invoiceSeq    Int
+  invoiceNumber String    @db.VarChar(20)
+  employeeId    String    @db.Uuid
+  /// The employee's team when the order was placed.
+  teamId        String?   @db.Uuid
+  clientId      String    @db.Uuid
+  taskId        String?   @db.Uuid
+  orderedAt     DateTime
+  status        String    @default("pending") @db.VarChar(10)
+  skuCount      Int
+  quantity      Int
+  subtotal      Decimal   @db.Decimal(14, 2)
+  discount      Decimal   @db.Decimal(14, 2)
+  tax           Decimal   @db.Decimal(14, 2)
+  total         Decimal   @db.Decimal(14, 2)
+  collected     Decimal   @default(0) @db.Decimal(14, 2)
+  notes         String?   @db.VarChar(500)
+  lat           Float?
+  lng           Float?
+  placedById    String?   @db.Uuid
+  decidedById   String?   @db.Uuid
+  decidedAt     DateTime?
+  remarks       String?   @db.VarChar(255)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  company  Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee Employee       @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  team     Team?          @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  client   Client         @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  task     Task?          @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  items    OrderItem[]
+  payments OrderPayment[]
+
+  @@unique([companyId, invoiceNumber])
+  @@index([companyId, orderedAt])
+  @@index([employeeId, orderedAt])
+  @@index([companyId, status])
+  @@index([clientId])
+  @@index([taskId])
+}
+
+/// One product line. Name, SKU ID, prices and percentages are copied from the product when the order
+/// is placed, so later product changes or deletion don't alter past orders.
+model OrderItem {
+  id           String  @id @default(uuid()) @db.Uuid
+  orderId      String  @db.Uuid
+  productId    String? @db.Uuid
+  position     Int
+  name         String  @db.VarChar(100)
+  code         String  @db.VarChar(45)
+  quantity     Int
+  listPrice    Decimal @db.Decimal(12, 2)
+  discountPct  Decimal @db.Decimal(5, 2)
+  sellingPrice Decimal @db.Decimal(12, 2)
+  discount     Decimal @db.Decimal(14, 2)
+  taxPct       Decimal @db.Decimal(5, 2)
+  tax          Decimal @db.Decimal(14, 2)
+  amount       Decimal @db.Decimal(14, 2)
+
+  order   Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+/// A collection recorded against an order.
+model OrderPayment {
+  id           String   @id @default(uuid()) @db.Uuid
+  orderId      String   @db.Uuid
+  amount       Decimal  @db.Decimal(14, 2)
+  paidAt       DateTime
+  mode         String?  @db.VarChar(30)
+  reference    String?  @db.VarChar(60)
+  recordedById String?  @db.Uuid
+  createdAt    DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+}
+
+/// Last invoice number issued per company. Incremented atomically (INSERT … ON CONFLICT … RETURNING)
+/// inside the order transaction, so concurrent orders never share a number.
+model OrderSequence {
+  companyId String @id @db.Uuid
+  last      Int    @default(0)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+}
+
+/// Settings → Orders, per team. Teams without a row use the defaults.
+model TeamOrderSettings {
+  teamId            String   @id @db.Uuid
+  companyId         String   @db.Uuid
+  collectionEnabled Boolean  @default(true)
+  discountAllowed   Boolean  @default(true)
+  onlyFromTasks     Boolean  @default(false)
+  updatedById       String?  @db.Uuid
+  updatedAt         DateTime @updatedAt
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@index([companyId])
+}
+
+/// Order → Receipt Template. No row means the default template.
+model ReceiptTemplate {
+  companyId   String   @id @db.Uuid
+  title       String   @db.VarChar(60)
+  companyName String   @db.VarChar(100)
+  address     String?  @db.VarChar(300)
+  terms       String?  @db.VarChar(2000)
+  updatedById String?  @db.Uuid
+  updatedAt   DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
 }

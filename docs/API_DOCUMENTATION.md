@@ -434,3 +434,54 @@ Bulk results: `{ done, skipped: [{ name, reason }] }`.
 **Site types in use:** `DELETE /settings/site-types/:id` returns 409 while live sites use the type ("N sites use this site type"). Deleted sites are detached so the type can then be removed.
 
 **Not built yet:** geofence purposes are labels. Arrival/departure alerts and punch restrictions based on them need Notifications and attendance rules. Clients use fixed fields: Client Templates (Settings) and custom client fields are a second-pass item. There is no address search (it needs a geocoding service); pins are placed on the map or typed.
+
+## Order (Orders & Products)
+
+**Products** are a company-wide catalogue. **Orders** are placed in the field (the mobile app's API below, the development simulator, or the seed); the panel views, approves, rejects and cancels them but never creates or edits them, as in the reference.
+
+Scope: all-scope callers see every order. Own-scope callers see orders placed by themselves and their reports. Products are visible to everyone with `orders:view`.
+
+API access tokens can read (and export, if granted) but never write: products, order placement, approvals and cancellations all return 403.
+
+| Permission | Allows |
+|---|---|
+| `orders:view` | Every `GET` below except the CSVs; reading the receipt template |
+| `orders:create` | Placing orders, adding collections and cancelling your own pending orders (field app); the simulator |
+| `orders:edit` | Adding and changing products; editing and resetting the receipt template |
+| `orders:delete` | Deleting products (soft) |
+| `orders:approve` | Approving and rejecting pending orders; cancelling pending or approved orders |
+| `orders:export` | CSVs |
+| `settings:view` / `settings:edit` | Settings → Orders (per team) |
+
+**Money** is sent and returned as decimal strings with two places (`"1234.50"`); requests may also send numbers. Amounts are computed exactly (whole paise, half-up rounding) and stored as `numeric(14,2)`. Per line: selling price = list price × (1 − discount %), rounded to the paisa; taxable = selling price × quantity; tax = taxable × tax %, rounded once per line; amount = taxable + tax (tax is added on top). An order's sub total is the sum of taxable amounts; total = sub total + tax.
+
+| Area | Endpoints | Rules |
+|---|---|---|
+| Products | `GET /products?search&category&tax&discount&sort&page&pageSize` | Search matches SKU name, SKU ID, description and category (every word). `category`: comma-separated. `tax`, `discount`: `all`, `yes`, `no`. `sort`: `name`, `code`, `category`, `listPrice`, `taxPct`, `maxDiscountPct`, `createdAt` |
+| | `GET /products/:id`, `GET /products/options`, `GET /products.csv?…` | Options: categories in use. CSV: up to 10,000 rows, audited |
+| | `POST /products`, `PUT /products/:id` `{ name, code, description?, category?, listPrice, taxApplicable, taxPct?, discountApplicable, maxDiscountPct? }` | SKU name 2–100; SKU ID 1–45 (letters, numbers, `- _ . /`), unique per company among live products ignoring case; list price 0–10,000,000 with at most 2 decimals; percentages 0–100. Tax % (and max discount %) required and above 0 when its option is on, and stored as 0 when off; a blank value counts as not given. Changing a product never alters past orders. Audited |
+| | `POST /products/bulk/delete` `{ ids }` | Up to 200; soft delete (past order lines keep their copy). Returns `{ deleted, skipped }`. Audited |
+| Orders | `GET /orders?from&to&search&status&teamId&employeeId&taskId&sort&page&pageSize` | `from`/`to` (company days, at most 93 days) required. Search matches invoice number, client, employee and team. `status`: comma-separated `pending`, `approved`, `rejected`, `cancelled`. `teamId` is the employee's team when the order was placed. `sort`: `orderedAt` (default, newest first), `invoiceNumber`, `employee`, `client`, `team`, `skuCount`, `quantity`, `total`, `collected`, `status`. The response adds `totals: { quantity, value }` over every matching order except rejected and cancelled ones |
+| | `GET /orders/sku?…` | "SKU Details": one row per product line of the matching orders; a search word must match the line's SKU name or ID, or its order. `sort`: `orderedAt`, `invoiceNumber`, `product`, `code`, `quantity`, `amount`. Totals over lines of live orders |
+| | `GET /orders/:id` | Lines (with the product copy and prices), payments, client address and phone, task, decision, and `canDecide` / `canCancel` for the caller. 404 outside your scope |
+| | `GET /orders.csv?…`, `GET /orders/sku.csv?…` | The same filters and sort, up to 10,000 rows, audited |
+| | `GET /orders/options` | Teams, and the employees in your scope (filters and the simulator) |
+| | `POST /orders/:id/decision` `{ decision: approve\|reject, remarks? }` | Pending orders only (409 otherwise); a reason (3+ characters) is required to reject. Nobody decides their own order (403). Atomic: a second decision gets 409. Audited |
+| | `POST /orders/:id/cancel` `{ remarks? }` | The person who placed the order may cancel it while pending (`orders:create`); approvers may cancel others' pending or approved orders. Rejected and cancelled orders are final (409). Audited |
+| Overview | `GET /orders/overview/kpis` | Today and yesterday (company time): `orders`, `value`, `avgProductPrice` (taxable value ÷ units), `avgDiscountPct` (discount ÷ list value), `avgDiscount` (discount ÷ orders) |
+| | `GET /orders/overview/trend?period=week\|month&metric=quantity\|value` | One point per day of this week (Monday first) or this month; days still to come have `value: null` |
+| | `GET /orders/overview/stats?period&metric` | `byTeam` (live orders) and `byStatus` (every order) |
+| | `GET /orders/overview/top-products?period&search` | Top 10 products by value |
+| | `GET /orders/overview/summary?from&to&search&sort&page&pageSize`, `…/summary.csv` | Grouped by product: orders, quantity, value. `sort`: `value` (default), `name`, `code`, `orders`, `quantity` |
+| Receipt template | `GET /orders/receipt-template`, `PUT /orders/receipt-template` `{ title, companyName, address?, terms? }`, `POST /orders/receipt-template/reset` | No saved template means the default (`isDefault: true`; company name from Settings → Account). The logo URL is the company logo. Audited |
+| Settings → Orders | `GET /settings/orders` | Every team with `{ collectionEnabled, discountAllowed, onlyFromTasks, saved }`; teams never saved use the defaults (collections on, discounts on, orders outside tasks allowed) |
+| | `PUT /settings/orders/:teamId` `{ collectionEnabled, discountAllowed, onlyFromTasks }`, `POST /settings/orders/copy` `{ fromTeamId, toTeamIds }` | Copy replaces the other teams' settings with the source team's. Audited |
+| Field app | `GET /tracking/orders?date` | The caller's orders for a company day |
+| | `POST /tracking/orders` `{ clientId, taskId?, items: [{ productId, quantity, discountPct? }], payments?: [{ amount, paidAt?, mode?, reference? }], notes?, at?, lat?, lng? }` | Places an order as the signed-in employee (403 for API tokens; 400 without a linked active employee). Checks, reported per field: the client is visible to the employee (everyone, their team, them, or created by them); a task must be their own and started, and is required when their team allows orders from tasks only; products must be live, each at most once; a discount needs the team's Discount Allowed, a product with discount applicable, and at most its max discount %; collections need the team's Collection Module and can't exceed the total; times can't be in the future. Prices come from the products. Invoice numbers (`INV-000123`) come from a per-company counter incremented atomically in the same transaction, so concurrent orders never share one. Starts `pending`. Audited |
+| | `POST /tracking/orders/:id/payments` `{ amount, paidAt?, mode?, reference? }` | Your own pending or approved order; the Collection Module must be on. Added with one conditional update, so concurrent collections can't exceed the balance due (400 with the balance). `collected` is always the sum of the payment records. Audited |
+| | `POST /tracking/orders/:id/cancel` `{ remarks? }` | As `POST /orders/:id/cancel` |
+| Simulator | `POST /orders/simulate` `{ employeeId?, clientId?, taskId?, items?, payments? }` | **404 unless `ENABLE_DEVICE_SIMULATOR=true`.** Places an order as the mobile app would, with the same checks. All-scope callers may act for any active employee; others act as themselves. Left-out parts are picked at random within the employee's limits. `GET /orders/config` returns `{ deviceSimulator }` |
+
+**Inferred** (the reference tenant had no orders, so only the list layouts, columns and settings were seen): the four statuses and who may change them, the order drawer, the SKU Details columns, the overview's metric and period options and KPI definitions, and payments as records.
+
+**Not built yet:** SKU images (need file storage), product CSV import, OTP verification while placing orders (needs SMS), emailing invoices to customers (Custom recipients), custom fields for orders and products, the "Order" field type in task forms, Order and Sales reports (Reports module), and order badges on Dashboard Card View.

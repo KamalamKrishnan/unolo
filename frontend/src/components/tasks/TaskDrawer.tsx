@@ -3,7 +3,9 @@ import { CheckCircle2, Pencil, Play, Smartphone, Trash2 } from 'lucide-react';
 import { TASK_ASSIGNEE_LABELS, TASK_SOURCE_LABELS, type TaskDetailDTO } from '@fieldops/shared';
 import { Button, Drawer, ErrorState, Modal, SkeletonText, useToast } from '@/components/ui';
 import { MapView, type MapMarker } from '@/components/map';
-import { keyLabel } from '@/components/attendance';
+import { addDaysKey, keyLabel } from '@/components/attendance';
+import { OrderStatusBadge, useMoney } from '@/components/orders';
+import { useTaskOrders } from '@/services/orders';
 import { usePermissions } from '@/hooks/usePermission';
 import { ApiError } from '@/services/api';
 import { useSimulateTask, useTask, useTaskConfig } from '@/services/tasks';
@@ -16,6 +18,35 @@ const Row = ({ label, children }: { label: string; children: ReactNode }) => (
   </div>
 );
 const moment = (m: { date: string; time: string } | null) => (m ? `${keyLabel(m.date)}, ${time12(m.time)}` : '—');
+
+/** Orders placed from this task in the field app (within 30 days of the task). */
+function TaskOrders({ task }: { task: TaskDetailDTO }) {
+  const money = useMoney();
+  const q = useTaskOrders(task.id, { from: task.date, to: addDaysKey(task.date, 30) }, true);
+  const orders = q.data?.data ?? [];
+  if (q.isPending || q.error || !orders.length) return null;
+  return (
+    <section aria-label="Orders from this task">
+      <h3 className="mb-2 text-sm font-medium">Orders ({orders.length})</h3>
+      <ul className="flex flex-col divide-y divide-line-subtle rounded-lg border border-line">
+        {orders.map((o) => (
+          <li key={o.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+            <span className="min-w-0">
+              <span className="font-medium">{o.invoiceNumber}</span>
+              <span className="block truncate text-xs text-ink-muted">
+                {o.client.name} · {o.skuCount} SKU{o.skuCount === 1 ? '' : 's'}
+              </span>
+            </span>
+            <span className="flex shrink-0 items-center gap-2">
+              <span className="tabular-nums">{money(o.total)}</span>
+              <OrderStatusBadge status={o.status} />
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 /** Development stand-in for the mobile app: fills the task's form and completes it. */
 function CompleteModal({ task, open, onClose }: { task: TaskDetailDTO; open: boolean; onClose: () => void }) {
@@ -183,6 +214,7 @@ export function TaskDrawer({ id, onClose, onEdit, onDelete }: { id: string | nul
                 </Row>
               </dl>
               {markers.length > 0 && <MapView ariaLabel={`Task location: ${t.address ?? `${t.lat}, ${t.lng}`}`} markers={markers} zoom={15} height={200} className="border border-line" />}
+              {can('orders:view') && <TaskOrders task={t} />}
               {t.sections.length > 0 && (
                 <div>
                   <h3 className="mb-2 text-sm font-medium">

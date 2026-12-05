@@ -85,7 +85,7 @@ This development machine has 7.7 GB RAM with about 0.5 GB free during test runs.
 - [x] **Organization** (2026-12-03, branch `stage-5-organization`). Details below
 - [ ] Organization, second pass: employee CSV import (bulk upload), Org Hierarchy chart view for admins, Work Location / Leave & Holidays / Custom Fields sections of the employee form (Sites now exist; these sections still need building, as do leave policies and custom fields)
 - [x] **Settings, first set** (2026-12-03, branch `stage-5-settings`). Details below
-- [ ] Settings, remaining: Attendance, Location Tracking, Odometer, Client Templates, Orders, Communication Rules, Compliance, Integrations (each needs its module first); SMS stays "not configured"
+- [ ] Settings, remaining: Attendance, Location Tracking, Odometer, Client Templates, Communication Rules, Compliance, Integrations (each needs its module first); SMS stays "not configured"
 - [x] **Attendance** (2026-12-03, branch `stage-5-attendance`): overview, shifts, muster, roster, regularisation, punches. Details below
 - [ ] Attendance, second pass: Settings → Attendance rules (late marks via grace period, auto sign-out, punch restrictions), punch photos and map (needs the mobile app / Dashboard map), bulk roster upload
 - [x] **Dashboard** (2026-12-04, branch `stage-5-dashboard`): overview, live location, timeline, card view, compliance. Details below
@@ -96,7 +96,8 @@ This development machine has 7.7 GB RAM with about 0.5 GB free during test runs.
 - [ ] Tasks, second pass: Routes and PJP Requests (Clients & Sites now exist; routes and journey plans still need building); a client on each task; photo and file fields (need file storage); bulk task upload (CSV import); Chats (needs the mobile app); extra columns per form field in the list
 - [x] **Clients & Sites** (2026-12-05, branch `stage-5-clients`, not yet committed): clients, sites, geofences, map views, move and convert, CSV. Details below
 - [ ] Clients & Sites, second pass: Client Templates and custom client fields (Settings → Client Templates), the reference's "Convert" (client template mapping), saved filters, polygon sites, address search (needs a geocoding service), geofence alerts and punch restrictions (need Notifications and attendance rules), the reference's "Tiers" and "Location Type" columns, bulk upload (CSV import), clients on tasks, Site Attendance, Routes and PJP, client and site overlays on the live map
-- [ ] Orders & Products
+- [x] **Orders & Products** (2026-12-05, branch `stage-5-orders`, not yet committed): overview, orders (with SKU Details), products, receipt template, Settings → Orders, field-app order API. Details below
+- [ ] Orders & Products, second pass: SKU images (need file storage), product CSV import, OTP while placing orders (needs SMS), emailing invoices to customers, custom fields for orders and products, the "Order" field type in task forms, Order and Sales reports (Reports module), order badges on Dashboard Card View, more Orders Summary groupings
 - [ ] Expenses
 - [ ] Reports (download catalogue)
 - [ ] Notifications
@@ -470,6 +471,114 @@ This development machine has 7.7 GB RAM with about 0.5 GB free during test runs.
   - the Marketing Person: can create; no Download or Delete; fewer clients than the admin; no Settings → Site Types
   - no console errors other than the expected 409
 - Full regression: backend 88/88, frontend 39/39, shared 5/5; typecheck clean in all three; production build succeeds; after every fix, the full desktop E2E suite (all modules, 103 tests) passed 103/103, and Clients & Sites passed 9/9 again on tablet and mobile. No retries, and no API errors beyond the database blip described above.
+
+### Orders & Products: what was built
+- **Data model:** migration `orders_products`:
+  - **Product:** SKU name, SKU ID, description, category, list price, tax applicable and tax %, discount applicable and max discount %. Soft delete. SKU IDs are unique per company among live products, ignoring case (expression partial index).
+  - **Order:** invoice number and its sequence number, employee, the employee's team at order time, client, optional task, ordered-at, status, SKU count, quantity, sub total, discount, tax, total, collected, notes, position, and the decision (who, when, remarks).
+  - **OrderItem:** the product link plus a copy of its name, SKU ID, list price, discount %, selling price, discount, tax %, tax and amount, so product changes and deletion never alter past orders.
+  - **OrderPayment:** amount, paid-at, optional mode and reference, recorded by.
+  - **OrderSequence:** the last invoice number per company.
+  - **TeamOrderSettings:** one row per team. **ReceiptTemplate:** one row per company.
+  - Money is `numeric`. CHECK constraints guard status values, non-negative amounts, percentages 0–100, positive quantities, and `collected <= total`.
+- **Money:** exact arithmetic shared by API, seed and tests (`packages/shared/src/orders.ts`): whole paise with BigInt, half-up rounding to the paisa, tax added on top of the selling price, amounts as decimal strings in the API.
+- **Orders come from the field:** the panel has no order creation or editing, as in the reference. Orders arrive through:
+  - the field-app API (`POST /tracking/orders`, collections, cancel)
+  - a development-only simulator ("Simulate order")
+  - the seed
+- **Rules the order API enforces:**
+  - the client must be visible to the employee placing the order
+  - the task must be the employee's own and started; a task is required when the team allows orders from tasks only
+  - discounts need the team's Discount Allowed and the product's discount, up to its max discount %
+  - collections need the team's Collection Module and can't exceed the total
+  - prices always come from the products, never from the caller
+- **Concurrency:**
+  - Invoice numbers come from an atomic upsert-and-increment in the order's transaction, so concurrent orders get distinct, consecutive numbers.
+  - Collections are added with one conditional update (`collected + amount <= total`), so concurrent collections can't overshoot.
+  - Approvals and cancellations are atomic status updates.
+- **Statuses (inferred):** Pending → Approved or Rejected (needs `orders:approve`, never on your own order; rejecting needs a reason). Cancelled: by the person who placed it while pending, or by an approver for pending or approved orders. Rejected and cancelled are final. Totals and the overview count pending and approved orders only.
+- **Scope and permissions:**
+  - Own-scope users (the Marketing Person) see orders placed by themselves and their reports.
+  - Products are company-wide: `orders:view` reads them, `orders:edit` adds and edits, `orders:delete` deletes, `orders:export` downloads.
+  - The Marketing Person keeps their existing `orders:view` and `orders:create`: they read products, place orders from the app, and cancel their own pending orders, with no product editing, approval or export.
+  - The Order module switch is enforced; API tokens are read-only.
+- **API** (details in [API_DOCUMENTATION.md](API_DOCUMENTATION.md#order-orders--products)):
+  - products: list, details, create, edit, bulk delete, CSV, options
+  - orders: list with totals, SKU Details, details, decision, cancel, CSVs, options
+  - overview: KPIs, trend, stats, top products, summary and its CSV
+  - the receipt template; Settings → Orders with copy
+  - the field app; the simulator
+- **Frontend:**
+  - **Overview:** Today's Orders, Today's Order Value, Average Product Price and Average Discount, each with the change against yesterday and a "Yesterday" chip. Orders Overview line chart (Order Quantity or Order Value; This Week or This Month; days still to come are left empty). Order Stats donuts by team and by status (status colours). Top Performing Products by value, with search. Orders Summary grouped by product, with date range, search, sort and CSV.
+  - **Orders:** the reference columns; search; Orders / SKU Details toggle; date range (opens on yesterday → today, as the reference did); filter drawer (status, team, employee); sorting; column toggle; Total Quantity and Total Value for the whole filtered set; CSV for both views.
+    - An order drawer: lines with prices, discount and tax, totals, collections, balance due, task and decision; Approve, Reject (reason required) and Cancel when allowed.
+    - A printable receipt in the saved template, plus the development "Simulate order".
+  - **Products:** the reference columns except SKU Images; search; filter drawer (category, tax, discount); sorting; Add/Edit drawer (read-only for the Marketing Person); delete; CSV.
+  - **Receipt Template:** the reference layout with sample data. Pencils edit the title, company name, address and terms. Save and Reset to Default (confirmed); the logo comes from Settings → Account.
+  - **Settings → Orders:** "Assigning To" team, the five reference options (changes save at once), Copy Team Settings. OTP and Custom recipients are shown disabled, with the reason (SMS and customer email aren't configured).
+  - **Tasks:** the task drawer lists the orders placed from the task.
+- **Seed:** 30 synthetic products in 6 categories (`DEMO-SKU-…`) and about 590 orders over 30 days. Orders go to the demo clients each employee can see, with discounts within limits. Most older orders are approved, some rejected or cancelled, and recent ones pending; about half carry a full or partial collection; some link to the employee's completed task that day. The Marketing Person login places one order a day. Re-runnable; orders for demo clients are cleared before the Clients seed recreates those clients.
+- **Shared changes, and why:**
+  - the test reset truncates the new tables
+  - a print stylesheet that applies only while a receipt is printing
+  - the main seed calls the orders seed
+  - the task drawer gained an Orders section (the Tasks integration)
+- **Not built (deferred, in the second-pass checklist above):** SKU images, CSV import, OTP, emailing invoices, custom fields for orders and products, the task form "Order" field, Order and Sales reports, and Card View order badges.
+
+### Orders & Products: issues found and fixed during verification
+- **App: SKU Details search** returned every line of a matching order. A line must now match itself (SKU name or ID) or through its order's fields. Found by a backend test.
+- **App: a blank Tax % or Max Discount %** was rejected as "Use a percentage…", even with its option off. Blank now means "not given", and the "required when on" message shows. Found by E2E.
+- **App: Orders Overview trend** plotted days still to come as zero, so the line fell to zero at the end of the week. Those days now have no value.
+- **App: contrast.** The totals labels and their note sat in muted text on the grey canvas (axe colour-contrast); they now sit in a white bar.
+- **App: the receipt's product table** scrolled sideways on tablets without keyboard access (axe scrollable-region-focusable). It is now a focusable, labelled region.
+- **App: the simulator's employee placeholder** read the same as its error message. Renamed.
+- **App: the Average Discount KPI** wrapped onto two lines on desktop; long values now use a smaller size.
+- **Seed:** the Clients seed recreates demo clients, which orders reference (restrict). Re-seeding failed once orders existed for them, so they are now cleared first.
+- **Test-only fixes:**
+  - a product `PUT` without its category (PUT replaces the record)
+  - an input with a suggestion list is a combobox, not a textbox
+  - two "Close" buttons in dialogs (the footer and the X)
+  - the status filter picked Approved, which correctly matched nothing in the last two days
+  - the task drawer test clicked a row before the search narrowed the table
+  - the KPI card locator; cards are now labelled regions, which also helps screen readers
+
+### Orders & Products: verified
+- **Shared:** 9 unit tests for exact money and pricing:
+  - no float drift
+  - half-up rounding
+  - large values without overflow
+  - order totals
+  - schema normalisation, blank percentages, duplicate lines, invoice format
+- **API:** 11 integration tests (`backend/test/orders.test.ts`), all passing:
+  - product validation, case-insensitive unique SKU IDs (reusable in another company and after deletion), soft delete, filters, sort, CSV, and the Marketing Person's read-only access
+  - pricing with exact rounding, invoice numbering, and snapshots surviving product edits and deletion
+  - 12 concurrent orders getting INV-000001 to INV-000012
+  - client visibility, discount limits, every team setting, and task rules
+  - collections: summing, the balance limit, a concurrent race where only one fits, `collected` equal to the payment sum, no collections on a cancelled order
+  - every status transition and who may make it, including never deciding your own order
+  - list filters, search, sort, totals excluding rejected and cancelled, SKU Details, the Marketing Person's scope, CSVs
+  - overview KPIs, trend, stats, top products and summary against hand-computed values, in each caller's scope
+  - receipt template save and reset; team settings defaults, save and copy
+  - the module switch, read-only API tokens, simulator scope and settings
+- **Seed integrity (SQL), checked on the dev database after two runs:** totals equal the sum of their lines; sub total + tax = total; `collected` equals the sum of payments; invoice numbers unique and consecutive.
+- **E2E** (`e2e/orders.spec.ts`, 15 tests per viewport; each viewport run on its own, no retries): desktop 15/15, tablet 15/15, mobile 15/15 after the fixes above. Covered:
+  - products: add with validation, duplicate SKU ID, edit, CSV contents, delete
+  - a simulated order shown with its totals; approve; the receipt
+  - reject needing a reason; cancel removing the order from totals
+  - the status filter, totals and CSV row count against the API; SKU Details
+  - overview figures and the summary against the API, and its CSV
+  - receipt template edit, save and reset
+  - a team setting saved at once and enforced by the API; copy validation; OTP and recipients disabled
+  - the task drawer's orders
+  - axe on five pages, the order drawer and the product form
+  - the Marketing Person's scope, read-only products, no export or approval, and cancelling their own order
+- **Visual check** of every page on desktop and mobile: no console errors and no horizontal overflow.
+- **Full regression:** backend 99/99, frontend 39/39, shared 14/14; typecheck clean in all three; production build succeeds; full desktop E2E suite (all modules, 118 tests) passed 118/118 on a freshly seeded API, with no retries and no API errors.
+- Intermittent failure seen during regression, in an unrelated module (auth): "forgot password flow responds without revealing accounts" failed twice, once in a full run and once in the next standalone run.
+  - Symptom: the page showed "Email is required" with an empty box after the test had typed the email. The field was cleared before submitting, a client-side timing problem rather than an API error.
+  - It then passed 4/4 on its own and in 3 full auth-spec runs on a fresh API, and in the final full regression. No auth code changed on this branch.
+  - The cause is not confirmed (no trace survived); a remount of the page after typing is the likely explanation. Left for a separate fix.
+- Not a defect: repeated reruns of the auth spec against the same API tripped the login lockout ("Too many failed attempts"). One wrong-password test uses `field.rep2` and adds a failed attempt per run; restarting the API (which re-seeds) clears it. Run the auth spec against a fresh API.
 
 ## Stage 7: Functional verification
 ## Stage 8: Visual refinement

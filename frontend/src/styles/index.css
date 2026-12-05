@@ -67,3 +67,22 @@
   background: transparent;
   border: 0;
 }
+
+/* Printing an order receipt: only the receipt prints (the class is set just for that print). */
+@media print {
+  html.printing-receipt body * {
+    visibility: hidden;
+  }
+  html.printing-receipt .receipt,
+  html.printing-receipt .receipt * {
+    visibility: visible;
+  }
+  html.printing-receipt .receipt {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    max-width: none;
+    border: 0;
+  }
+}
