@@ -71,6 +71,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<BuiltInRole, Permission[]> = {
     ...perms('orders', 'view', 'create'),
     ...perms('expenses', 'view', 'create'),
     ...perms('clients', 'view', 'create', 'edit'),
+    // Reports on their own and their reportees' data; custom reports and schedules of their own.
+    ...perms('reports', 'view', 'export', 'create'),
   ],
 };
 

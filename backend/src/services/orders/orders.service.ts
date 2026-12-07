@@ -69,7 +69,7 @@ export function clientsVisibleTo(companyId: string, emp: Placer): Prisma.ClientW
 /* ------------------------------------------------------------------ */
 
 const employeeSelect = { id: true, firstName: true, lastName: true, internalId: true, userCode: true, userId: true, reportingManagerId: true } as const;
-const orderInclude = {
+export const orderInclude = {
   employee: { select: employeeSelect },
   client: { select: { id: true, name: true, address: true, city: true, countryCode: true, contactNumber: true } },
   team: { select: { id: true, name: true } },
@@ -79,7 +79,7 @@ type OrderRow = Prisma.OrderGetPayload<{ include: typeof orderInclude }>;
 
 const taskLabel = (t: NonNullable<OrderRow['task']>, tz: string) => `${t.template?.name ?? 'Default task'} · ${localDateKey(t.scheduledStart, tz)}`;
 
-function toDTO(r: OrderRow, tz: string): OrderDTO {
+export function toDTO(r: OrderRow, tz: string): OrderDTO {
   return {
     id: r.id,
     invoiceNumber: r.invoiceNumber,
@@ -180,7 +180,7 @@ function searchOr(t: string): Prisma.OrderWhereInput[] {
   ];
 }
 
-async function listWhere(auth: AuthContext, q: Filters, tz: string, opts: { skipSearch?: boolean } = {}): Promise<Prisma.OrderWhereInput> {
+export async function listWhere(auth: AuthContext, q: Filters, tz: string, opts: { skipSearch?: boolean } = {}): Promise<Prisma.OrderWhereInput> {
   const scope = await orderScope(auth);
   const and: Prisma.OrderWhereInput[] = [scope.where, { orderedAt: { gte: localDayBounds(q.from, tz).start, lt: localDayBounds(q.to, tz).end } }];
   if (!opts.skipSearch) for (const t of searchWords(q.search)) and.push({ OR: searchOr(t) });
@@ -224,10 +224,10 @@ export async function listOrders(auth: AuthContext, q: OrderQuery): Promise<Orde
   return { data: rows.map((r) => toDTO(r, tz)), total, page: q.page, pageSize: q.pageSize, totals };
 }
 
-const skuInclude = { order: { include: orderInclude } } satisfies Prisma.OrderItemInclude;
+export const skuInclude = { order: { include: orderInclude } } satisfies Prisma.OrderItemInclude;
 
 /** SKU Details rows: each line must match every search word itself (its name or SKU ID) or through its order. */
-async function skuWhere(auth: AuthContext, q: Filters, tz: string): Promise<Prisma.OrderItemWhereInput> {
+export async function skuWhere(auth: AuthContext, q: Filters, tz: string): Promise<Prisma.OrderItemWhereInput> {
   const and: Prisma.OrderItemWhereInput[] = [{ order: await listWhere(auth, q, tz, { skipSearch: true }) }];
   for (const t of searchWords(q.search))
     and.push({ OR: [{ name: { contains: t, mode: 'insensitive' } }, { code: { contains: t, mode: 'insensitive' } }, { order: { OR: searchOr(t) } }] });
@@ -259,7 +259,7 @@ export async function listOrderSkus(auth: AuthContext, q: OrderQuery): Promise<O
   return { data: rows.map((i) => skuDTO(i, tz)), total, page: q.page, pageSize: q.pageSize, totals: { quantity: sums._sum.quantity ?? 0, value: dec(sums._sum.amount) } };
 }
 
-function skuDTO(i: Prisma.OrderItemGetPayload<{ include: typeof skuInclude }>, tz: string): OrderSkuRowDTO {
+export function skuDTO(i: Prisma.OrderItemGetPayload<{ include: typeof skuInclude }>, tz: string): OrderSkuRowDTO {
   const o = toDTO(i.order, tz);
   return {
     id: i.id,

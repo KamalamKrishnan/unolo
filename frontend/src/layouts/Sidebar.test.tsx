@@ -26,11 +26,11 @@ describe('Sidebar permissions', () => {
       expect(within(nav).getByRole('link', { name: label })).toBeInTheDocument();
   });
 
-  it('marketing person does not see organization, reports or settings', () => {
+  it('marketing person does not see organization or settings, but sees reports', () => {
     renderSidebar('MARKETING_PERSON');
     const nav = screen.getByRole('complementary', { name: 'Main navigation' });
     expect(within(nav).queryByRole('link', { name: 'Organization' })).toBeNull();
-    expect(within(nav).queryByRole('link', { name: 'Reports' })).toBeNull();
+    expect(within(nav).getByRole('link', { name: 'Reports' })).toBeInTheDocument();
     expect(within(nav).queryByRole('link', { name: 'Settings' })).toBeNull();
     expect(within(nav).getByRole('link', { name: 'Tasks' })).toBeInTheDocument();
   });

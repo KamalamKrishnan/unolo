@@ -58,7 +58,7 @@ export async function taskScope(auth: AuthContext): Promise<{ all: boolean; empl
 export const statusOf = (t: { status: string; scheduledStart: Date }, now: Date): TaskStatus =>
   t.status === 'not_started' ? (t.scheduledStart < now ? 'delayed' : 'not_started') : (t.status as TaskStatus);
 
-function statusWhere(status: TaskStatus | 'all', now: Date): Prisma.TaskWhereInput {
+export function statusWhere(status: TaskStatus | 'all', now: Date): Prisma.TaskWhereInput {
   switch (status) {
     case 'all':
       return {};
@@ -87,7 +87,7 @@ function searchWhere(search: string): Prisma.TaskWhereInput[] {
     }));
 }
 
-async function listWhere(auth: AuthContext, q: Omit<TaskQuery, 'page' | 'pageSize'>, now: Date, tz: string): Promise<Prisma.TaskWhereInput> {
+export async function listWhere(auth: AuthContext, q: Omit<TaskQuery, 'page' | 'pageSize'>, now: Date, tz: string): Promise<Prisma.TaskWhereInput> {
   const scope = await taskScope(auth);
   const and: Prisma.TaskWhereInput[] = [
     scope.where,
@@ -104,7 +104,7 @@ async function listWhere(auth: AuthContext, q: Omit<TaskQuery, 'page' | 'pageSiz
 /* DTOs                                                                */
 /* ------------------------------------------------------------------ */
 
-const taskInclude = {
+export const taskInclude = {
   template: { select: { id: true, name: true, sections: true } },
   team: { select: { id: true, name: true } },
   employee: { select: { id: true, firstName: true, lastName: true, internalId: true, userCode: true, userId: true, teamId: true, team: { select: { id: true, name: true } } } },
@@ -150,7 +150,7 @@ function toDTO(r: TaskRow, tz: string, now: Date, names: Map<string, string>): T
   };
 }
 
-async function toDTOs(rows: TaskRow[], tz: string) {
+export async function toDTOs(rows: TaskRow[], tz: string) {
   const names = await userNames(rows.flatMap((r) => [r.createdById, r.updatedById]));
   const now = new Date();
   return rows.map((r) => toDTO(r, tz, now, names));
@@ -458,6 +458,15 @@ function valueText(v: unknown) {
   return String(v ?? '');
 }
 
+/** A task's form answers as "Label: value; …" (file fields left out). Also used by Reports. */
+export function formValuesText(r: TaskRow) {
+  const labels = new Map(sectionsOf(r).flatMap((s) => s.fields.filter((f) => !TASK_FILE_FIELD_TYPES.includes(f.type)).map((f) => [f.id, f.label] as const)));
+  return Object.entries((r.values ?? {}) as Record<string, unknown>)
+    .filter(([k]) => labels.has(k))
+    .map(([k, v]) => `${labels.get(k)}: ${valueText(v)}`)
+    .join('; ');
+}
+
 export async function tasksCsv(auth: AuthContext, q: Omit<TaskQuery, 'page' | 'pageSize'>) {
   const tz = await companyTz(auth.companyId);
   const where = await listWhere(auth, q, new Date(), tz);
@@ -485,12 +494,7 @@ export async function tasksCsv(auth: AuthContext, q: Omit<TaskQuery, 'page' | 'p
     'Form Values',
   ];
   const body = dtos.map((t, i) => {
-    const r = rows[i]!;
-    const labels = new Map(sectionsOf(r).flatMap((s) => s.fields.filter((f) => !TASK_FILE_FIELD_TYPES.includes(f.type)).map((f) => [f.id, f.label] as const)));
-    const values = Object.entries((r.values ?? {}) as Record<string, unknown>)
-      .filter(([k]) => labels.has(k))
-      .map(([k, v]) => `${labels.get(k)}: ${valueText(v)}`)
-      .join('; ');
+    const values = formValuesText(rows[i]!);
     return [
       t.template?.name ?? 'Default task',
       TASK_STATUS_LABELS[t.status],

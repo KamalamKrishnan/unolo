@@ -61,6 +61,9 @@ const ReceiptTemplatePage = lazy(() => import('@/pages/orders/ReceiptTemplatePag
 const OrdersSettingsPage = lazy(() => import('@/pages/settings/OrdersSettingsPage'));
 const ExpenseOverviewPage = lazy(() => import('@/pages/expenses/OverviewPage'));
 const ExpenseRequestsPage = lazy(() => import('@/pages/expenses/RequestsPage'));
+const DownloadReportsPage = lazy(() => import('@/pages/reports/DownloadReportsPage'));
+const ScheduledReportsPage = lazy(() => import('@/pages/reports/ScheduledReportsPage'));
+const CustomReportsPage = lazy(() => import('@/pages/reports/CustomReportsPage'));
 
 const SCREENS: Record<string, () => ReactNode> = {
   '/': () => <DashboardOverviewPage />,
@@ -80,6 +83,9 @@ const SCREENS: Record<string, () => ReactNode> = {
   '/settings/orders': () => <OrdersSettingsPage />,
   '/expenses': () => <ExpenseOverviewPage />,
   '/expenses/requests': () => <ExpenseRequestsPage />,
+  '/reports': () => <DownloadReportsPage />,
+  '/reports/scheduled': () => <ScheduledReportsPage />,
+  '/reports/custom': () => <CustomReportsPage />,
   '/attendance': () => <AttendanceOverviewPage />,
   '/attendance/shifts': () => <ShiftsPage />,
   '/attendance/muster': () => <MusterPage />,

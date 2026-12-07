@@ -629,6 +629,51 @@ This development machine has 7.7 GB RAM with about 0.5 GB free during test runs.
   - The Tasks spec then passed 9/9 on desktop and 9/9 on tablet.
   - On mobile it passed 8/9 the first time: the same test timed out at the employee picker (before the changed lines) during a slow run (5.7 min against about 4). It passed when rerun on its own. Intermittent under load; not reproduced.
 
+### Reports: what was built
+- **Download Reports:** 15 report cards in six groups (Attendance, Location & Travel, Productivity, Sales, Expenses, Leaves) with search. Each card opens a dialog with the period (a range with presets, limited to the report's maximum length; Leave Balances takes an "as of" date), team, employee and, where the report has one, status filters, and the format (Excel XLSX or CSV). The file is built on the server from live data, with the caller's scope.
+- **No made-up data:** Photos Archive (photos aren't stored yet) and Targets (module not built) are shown disabled with the reason, and the API refuses them. The reference card "VASA" is left out: its meaning is unknown.
+- **Generators** reuse each module's own scope, filters and calculations (attendance day status and hours, the timeline's segments, task statuses, order and expense amounts in paise, leave balances), so report figures match the module screens.
+- **Scheduled Reports:** add/edit a schedule for a catalogue report (with filters) or a custom report; daily, weekly on a day, or monthly on a day (31 = last day of shorter months) at a time in the company time zone; period covered; format; active switch. The table shows frequency, period, format, next and last run (with status); actions: run history, run now, edit, delete, pause/resume. The run history lists each run's status, period, rows, size and errors, with the file to download.
+- **Delivery:** there is no email provider, so files are kept in the run history for 30 days. The page and dialog say so; email delivery is deferred.
+- **Scheduler:** a one-minute interval in the API process. Due schedules are claimed with a conditional update, so each occurrence runs once; runs execute as the owner with the owner's current access; expired files are removed and runs interrupted by a crash are marked failed.
+- **Custom Reports:** a folder list (All, Uncategorised, folders with counts; add, rename, move up/down, delete; hide the list) and a table (Name, Download, Modules, Description, Last Modified, Schedule by you, actions). Create/edit a report based on a catalogue report, with columns chosen and ordered, saved filters, default period and format; move between folders; delete; download with a period.
+- **Permissions:** Admin has everything. The Marketing Person gains `reports:view`, `reports:export` and `reports:create`, with "own" scope (themselves and reportees), enforced by the API: the source module's permission is also needed, filters only narrow the scope, folders need `reports:edit` / `reports:delete`, and others' custom reports and schedules can't be changed.
+- **Database:** migration `20261207065258_reports` adds `ReportFolder`, `CustomReport`, `ReportSchedule` and `ReportRun` (file bytes in the database until they expire), with CHECK constraints (formats, 1–60 columns, exactly one report source, frequency fields, time format, run statuses, period order), and grants the three permissions to existing Marketing Person roles.
+- **XLSX** comes from a small writer in `backend/src/utils/xlsx.ts` instead of exceljs (see ARCHITECTURE).
+- **Not seeded:** folders, custom reports and schedules start empty; they are user-created.
+
+### Reports: issues found and fixed during verification
+- **App: contrast.** The schedule dialog's email note had muted text on the canvas background, which failed axe's colour-contrast check. Found by E2E; it now uses a bordered box on white.
+- **Test-only fixes:**
+  - wrong expected values in the new backend tests (column positions, the location header row, tie order in Geofence In/Out, the time-of-day arithmetic in a `nextRunAfter` case)
+  - E2E selectors: the folder name regex (a `\d` inside a template string), the confirm dialogs (`dialog`, not `alertdialog`), the order report's column order, the module label "Order"
+  - E2E cleanup: each test now also removes its leftovers before it starts, because an interrupted run skips its `finally` cleanup and the seed doesn't remove user-created reports
+- **Environment, not a defect:** early E2E runs failed with Prisma connection-pool timeouts, and once the database was unreachable, while the frontend built and the API started. The machine had 0.4 GB of 7.7 GB free and 2.5 GB in memory compression, and the API stalled for 10–19 s at a time even with the database idle. With the build done first and the servers started on their own, the same requests took under a second: 150 parallel requests (heavy reports included) all returned 200 in 31 s with no pool errors, and the API had used about 49 s of CPU in 25 minutes.
+
+### Reports: verified
+- **Shared:** permission tests updated for the new Marketing Person access: `reports:view` and `reports:export` true, `reports:edit` and `reports:delete` false.
+- **API:** 14 integration tests (`backend/test/reports.test.ts`), all passing:
+  - the XLSX writer read back (values, types, number formats, escaped text, the bold header)
+  - catalogue and access: admin sees 15 reports; a role with only attendance sees only attendance reports; without `reports:view` 403; a disabled module hides its reports
+  - validation messages; an empty period gives the header only, with the right file name
+  - figures against hand-computed values: attendance summary and details (statuses, hours), punches, location samples, Geofence In/Out visits, timeline, expense claims and the summary (2100.50 / 850.25 / 850.25), leave requests, tasks
+  - the Marketing Person's scope and team filters
+  - custom reports and folders: columns in order, saved filters, duplicate names, who may edit and delete, folder delete moving reports to Uncategorised
+  - schedules: next run times (weekly, monthly on day 31, time zones), create/edit/pause/delete, run now and run history, due runs claimed once, a deactivated owner, file expiry (410), custom-report schedules and cascade on delete
+- **Frontend:** 8 component tests (`frontend/src/components/reports/reports.test.tsx`): period presets limited to the report, schedule and size labels, the grouped catalogue with unavailable reports explained, search, downloads disabled without `reports:export`, the download request's period and format, server validation shown in the dialog, fixed filters for custom reports. Updated: the sidebar test now expects Reports for the Marketing Person.
+- **E2E** (`e2e/reports.spec.ts`, 5 tests per viewport; each viewport run on its own, no retries): desktop 5/5, tablet 5/5, mobile 5/5. Covered:
+  - the catalogue: groups, unavailable reports, axe, no overflow; an Order Reports CSV downloaded through the UI equal to the API's file; an Attendance Summary XLSX (a real workbook, named for the period)
+  - API validation: too long a period, an end before the start, unknown report or format, a bad status, an unavailable report
+  - custom reports: add a folder, create a report with three columns reordered (refused first without columns), download (header in the chosen order, same rows as the full report), move to Uncategorised, delete report and folder; axe on the dialog
+  - schedules: add a weekly schedule, run now, download the run's file, run again from the history, pause, delete; axe on the dialog
+  - the Marketing Person: only their own and reportees' rows, an outsider filter returning no rows, no folder controls and 403 from the API, only their own schedules; axe
+  - updated: the shell test now expects Reports in the Marketing Person's navigation
+- **Full regression (2026-12-07):** backend 122/122, frontend 52/52, shared 18/18; typecheck clean in all three; production build succeeds.
+  - A first `npm test` run had 2 Clients tests time out (26–34 s each) while the E2E servers were also running. The Clients file then passed 7/7 on its own, and the whole backend suite passed 122/122 with the E2E servers stopped.
+  - **Full desktop E2E** (all modules, 130 tests) on a freshly seeded API with no retries: 123 passed and 7 failed, none of them in Reports. The failures were Attendance (add a shift), the axe check on `/orders` (one contrast hit on `.ml-2`), the Shell popover position check, and four Tasks tests at the end of the run. The API log shows the database was unreachable 6 times during the run ("Can't reach database server"), on a machine with about 0.5 GB of memory free.
+  - Each failing spec was rerun on its own against the same API: Shell 14/14, Orders 14/14, Tasks 9/9, Attendance 10/11 and then 11/11. In the 10/11 run, the regularisation test (which had passed in the full run) timed out once, then passed when rerun alone. No code in those modules changed on this branch, apart from making Tasks helpers exportable for Reports.
+  - Not reproduced when run on their own; most likely intermittent under memory pressure, but the Orders contrast hit and the Shell popover position were not investigated further. A clean full-suite run on a less loaded machine is still to be done.
+
 ## Stage 7: Functional verification
 ## Stage 8: Visual refinement
 ## Stage 9: Production readiness

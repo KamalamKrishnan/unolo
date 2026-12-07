@@ -534,4 +534,59 @@ Scope: all-scope callers see every claim. Own-scope callers see their own claims
 
 **Inferred** (the reference tenant had no claims; the overview, list columns and category settings were seen, and Additional Settings rendered blank): the statuses, the two-step approval and partial approval, payment records, the overview KPI definitions and chart options, the per-km rate, and the Additional Settings options.
 
-**Not built yet:** advances (the "Enable For Advances" flag is stored only), multi-currency claims, notifications to approvers (Notifications module), Expense reports (Reports module), the Expense Overview card on the Dashboard and expense badges on Card View (Dashboard second pass).
+**Not built yet:** advances (the "Enable For Advances" flag is stored only), multi-currency claims, notifications to approvers (Notifications module), the Expense Overview card on the Dashboard and expense badges on Card View (Dashboard second pass).
+
+## Reports
+
+Every report is built on the server from live data, with the caller's scope: all-scope callers get every employee, own-scope callers themselves and their reportees. Filters only narrow that scope (an employee outside it yields no rows). Nothing is cached or pre-generated.
+
+| Permission | Allows |
+|---|---|
+| `reports:view` | The catalogue, options, custom reports, your schedules and their run history |
+| `reports:export` | Downloading files (catalogue, custom reports, scheduled runs) |
+| `reports:create` | Creating custom reports; managing your own custom reports and your own schedules (add, edit, pause, delete, run now) |
+| `reports:edit` | Editing others' custom reports; adding, renaming and reordering folders. With all scope, managing everyone's schedules |
+| `reports:delete` | Deleting others' custom reports; deleting folders |
+
+The Marketing Person role has `reports:view`, `reports:export` and `reports:create` (migration `20261207065258_reports` adds them to existing roles). A report also needs its source module: `view` permission on it and the module enabled (for example Expense Claims needs `expenses:view`). Reports the caller can't run aren't listed and return 403. API tokens can read and download, never write.
+
+**Catalogue** (`key`: title, source module, longest period):
+
+| Group | Reports |
+|---|---|
+| Attendance | `attendance-summary` Summary (93 days), `attendance-details` Attendance Details (31), `punch-details` Punch Details (31) |
+| Location & Travel | `location-details` Location Details (7), `timeline-details` Timeline Details (31), `geofence-in-out` Geofence In/Out (31) |
+| Productivity | `tasks` Tasks/Photos/Forms (93, status filter), `photos-archive` Photos Archive (unavailable) |
+| Sales | `orders` Order Reports (93, status), `sales` Sales (93, status), `targets` Targets (unavailable) |
+| Expenses | `expense-claims` Expense Claims (93, status), `expense-summary` Expense Summary (93) |
+| Leaves | `leave-requests` Leave Requests (93, status), `leave-balances` Leave Balances (as of a date) |
+
+Unavailable reports carry an `unavailable` reason and are refused with 400: no file is produced without reliable data. Each definition (`GET /reports/catalogue`) lists its columns with their types.
+
+**Files:** XLSX (one sheet, frozen header, filter, number formats: dates dd-mm-yyyy, money with two decimals, hours with two decimals) or CSV (UTF-8 with BOM, CRLF; dates `YYYY-MM-DD`, times `HH:MM`, date-times `YYYY-MM-DD HH:MM` in company time, money with two decimals). Cells starting with `=`, `+`, `-`, `@` are neutralised in CSV, and XLSX uses inline strings (never formulas). Files are named after the report and period, for example `order-reports-2026-12-01-to-2026-12-07.csv` or `leave-balances-as-of-2026-12-07.xlsx`, and served with `Content-Disposition: attachment`, `nosniff` and `Cache-Control: private, no-store`. A report over 50,000 rows is refused with 400 `REPORT_TOO_LARGE`; an empty period gives the header only. Every download is audited.
+
+| Area | Endpoints | Rules |
+|---|---|---|
+| Catalogue | `GET /reports/catalogue` | The reports you can see, with columns and status options |
+| | `GET /reports/options` | Teams and employees in your scope (with `code`, `active`), company-local `today`, and `emailDelivery` (false: no mail provider) |
+| | `GET /reports/download?report&from&to&format&teamId&employeeId&status` | `format`: `xlsx` or `csv`. `teamId`, `employeeId`, `status`: comma-separated. Errors per field: "End date must be on or after the start date", "Choose at most N days for this report", "Choose statuses from the list", "This report has no status filter". As-of reports use `to` |
+| Custom reports | `GET /reports/custom` | `{ folders, reports }`: folders in order with report counts; reports you can run, with `canEdit`, `canDelete`, `canRun` and `scheduledByMe` |
+| | `POST /reports/custom` `{ name, description?, folderId?, report, columns[], teamId[], employeeId[], status[], range, format }` | `columns`: 1–60 keys of the report, each once, in file order. `range`: a period preset (`today`, `yesterday`, `last7`, `thisWeek`, `lastWeek`, `last30`, `thisMonth`, `lastMonth`) the report can cover. Names are unique per company |
+| | `PUT /reports/custom/:id` `{ …same }`, `PATCH /reports/custom/:id/folder` `{ folderId }`, `DELETE /reports/custom/:id` | The creator (with `reports:create`), or `reports:edit` / `reports:delete`. Deleting removes its schedules |
+| | `GET /reports/custom/:id/download?from&to&format` | The saved columns and filters with your scope; the period is checked against the report's maximum |
+| Folders | `POST /reports/folders` `{ name }`, `PUT /reports/folders/:id` `{ name }`, `POST /reports/folders/reorder` `{ ids }` | `reports:edit`. Reorder must list every folder once |
+| | `DELETE /reports/folders/:id` | `reports:delete`. Its reports become Uncategorised |
+| Schedules | `GET /reports/schedules` | Your own; all-scope callers with `reports:edit` see everyone's (`owner`, `canManage`). Each has `nextRunAt` (null when paused) and `lastRun` |
+| | `POST /reports/schedules` `{ name, report? , customReportId?, teamId[], employeeId[], status[], range, format, frequency, weekday?, monthDay?, time, active }` | Exactly one of `report` and `customReportId`. `frequency`: `daily`, `weekly` (`weekday` 0–6, Sunday first) or `monthly` (`monthDay` 1–31; shorter months run on their last day). `time` `HH:MM` in the company time zone |
+| | `PUT /reports/schedules/:id`, `PATCH /reports/schedules/:id` `{ active }`, `DELETE /reports/schedules/:id` | Managers of the schedule. Resuming sets the next run from now |
+| | `POST /reports/schedules/:id/run` | Runs now (`trigger: manual`) and returns the run |
+| | `GET /reports/schedules/:id/runs` | The last 50 runs: trigger, status (`running`, `succeeded`, `failed`), period, row count, file name, size, error, `downloadable` |
+| | `GET /reports/schedules/:id/runs/:runId/file` | `reports:export`. 410 once the file has expired |
+
+**How schedules run:** the API checks every minute for active schedules whose `nextRunAt` has passed. Each one is claimed by moving `nextRunAt` forward with a conditional update, so it runs once even with several API processes; occurrences missed while the API was down run once, then the timetable continues. A run executes as the owner, with the owner's permissions and scope at that moment: a deactivated owner ("The owner of this schedule can no longer sign in.") or one without `reports:export` fails the run with that message. The period is the schedule's preset, relative to the run date. Files are kept for 30 days (`REPORT_RUN_RETENTION_DAYS`), then removed while the run record stays; runs left `running` for over an hour (a crash) are marked failed.
+
+**Delivery:** no email provider is configured (`MAIL_TRANSPORT` is `log` or `off`), so files are delivered to the run history only; the UI says so. Email delivery waits for a mail provider.
+
+**Inferred:** the column sets of every report (the reference showed only card titles), the Expenses and Leaves groups, the Geofence In/Out rules (a visit runs from the first to the last GPS sample inside a geofence, and ends at a sample outside, a tracking gap longer than the timeline's gap, or the end of the day), sharing custom reports across the company, and running schedules with the owner's access.
+
+**Not built:** Photos Archive (photos are not stored yet), Targets (module not built), the reference "VASA" card (meaning unknown), email delivery of schedules.

@@ -103,7 +103,7 @@ test.describe('as a Marketing Person', () => {
     const nav = await openNav(page);
     await expect(nav.getByRole('link', { name: 'Tasks' })).toBeVisible();
     await expect(nav.getByRole('link', { name: 'Organization' })).toHaveCount(0);
-    await expect(nav.getByRole('link', { name: 'Reports' })).toHaveCount(0);
+    await expect(nav.getByRole('link', { name: 'Reports' })).toBeVisible(); // Reports on own and reportees' data (Stage 2)
     await expect(nav.getByRole('link', { name: 'Settings' })).toHaveCount(0);
     if (isMobile(page)) await page.keyboard.press('Escape');
     await page.goto('/organization/employees');

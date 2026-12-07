@@ -13,11 +13,14 @@ describe('permissions', () => {
     expect(DEFAULT_ROLE_PERMISSIONS.ADMIN).toEqual(ALL_PERMISSIONS);
   });
 
-  it('marketing person cannot reach organization, settings or reports', () => {
+  it('marketing person cannot reach organization or settings, but has reports on their own data', () => {
     const mp = DEFAULT_ROLE_PERMISSIONS.MARKETING_PERSON;
     expect(hasPermission(mp, 'organization:view')).toBe(false);
     expect(hasPermission(mp, 'settings:view')).toBe(false);
-    expect(hasPermission(mp, 'reports:view')).toBe(false);
+    expect(hasPermission(mp, 'reports:view')).toBe(true);
+    expect(hasPermission(mp, 'reports:export')).toBe(true);
+    expect(hasPermission(mp, 'reports:edit')).toBe(false);
+    expect(hasPermission(mp, 'reports:delete')).toBe(false);
     expect(hasPermission(mp, 'clients:create')).toBe(true);
   });
 

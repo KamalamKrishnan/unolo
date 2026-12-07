@@ -9,7 +9,7 @@ export const ORIGIN = 'http://localhost:5173';
 export const PASSWORD = 'Test-pass-1234';
 
 export async function resetDb() {
-  await prisma.$executeRawUnsafe('TRUNCATE "ExpenseAction", "ExpenseAttachment", "ExpenseClaim", "ExpenseSettings", "OrderPayment", "OrderItem", "Order", "Product", "OrderSequence", "TeamOrderSettings", "ReceiptTemplate", "Client", "Site", "Geofence", "Task", "Notification", "DeviceReport", "LocationPing", "LeaveRequest", "CompOffRequest", "LeaveAdjustment", "RegularisationRequest", "AttendanceOverride", "PunchEvent", "RosterEntry", "EmployeeWeeklyShift", "Shift", "AuditLog", "PasswordResetToken", "RefreshToken", "Employee", "Team", "Designation", "User", "Role", "CustomField", "SiteType", "ExpenseCategory", "LeavePolicyRule", "LeavePolicy", "LeaveType", "HolidayPlanHoliday", "HolidayPlan", "Holiday", "TaskTemplate", "ApiKey", "Company" CASCADE');
+  await prisma.$executeRawUnsafe('TRUNCATE "ReportRun", "ReportSchedule", "CustomReport", "ReportFolder", "ExpenseAction", "ExpenseAttachment", "ExpenseClaim", "ExpenseSettings", "OrderPayment", "OrderItem", "Order", "Product", "OrderSequence", "TeamOrderSettings", "ReceiptTemplate", "Client", "Site", "Geofence", "Task", "Notification", "DeviceReport", "LocationPing", "LeaveRequest", "CompOffRequest", "LeaveAdjustment", "RegularisationRequest", "AttendanceOverride", "PunchEvent", "RosterEntry", "EmployeeWeeklyShift", "Shift", "AuditLog", "PasswordResetToken", "RefreshToken", "Employee", "Team", "Designation", "User", "Role", "CustomField", "SiteType", "ExpenseCategory", "LeavePolicyRule", "LeavePolicy", "LeaveType", "HolidayPlanHoliday", "HolidayPlan", "Holiday", "TaskTemplate", "ApiKey", "Company" CASCADE');
 }
 
 let hash: string | undefined;
@@ -38,6 +38,8 @@ export function browser() {
     },
     get: (url: string) => agent.get(url),
     put: (url: string, body: object) => agent.put(url).set('Origin', ORIGIN).send(body),
+    patch: (url: string, body: object) => agent.patch(url).set('Origin', ORIGIN).send(body),
+    del: (url: string) => agent.delete(url).set('Origin', ORIGIN),
   };
 }
 

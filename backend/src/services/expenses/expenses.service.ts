@@ -75,7 +75,7 @@ export const canPay = (auth: AuthContext, r: RuleRow) => r.status === 'approved'
 /* ------------------------------------------------------------------ */
 
 const employeeSelect = { id: true, firstName: true, lastName: true, internalId: true, userCode: true, userId: true, designation: { select: { name: true } } } as const;
-const claimInclude = {
+export const claimInclude = {
   employee: { select: employeeSelect },
   team: { select: { id: true, name: true } },
   category: { select: { id: true, name: true } },
@@ -89,7 +89,7 @@ interface Ctx {
   settings: ExpenseSettingsDTO;
   now: Date;
 }
-const ctxFor = async (companyId: string): Promise<Ctx> => {
+export const ctxFor = async (companyId: string): Promise<Ctx> => {
   const [tz, settings] = await Promise.all([companyTz(companyId), getExpenseSettings(companyId)]);
   return { tz, settings, now: new Date() };
 };
@@ -102,7 +102,7 @@ function overdue(r: { status: string; submittedAt: Date; approvedAt: Date | null
 
 const decOrNull = (d: Prisma.Decimal | null) => (d === null ? null : dec(d));
 
-function toDTO(r: ClaimRow, c: Ctx): ExpenseDTO {
+export function toDTO(r: ClaimRow, c: Ctx): ExpenseDTO {
   return {
     id: r.id,
     expenseDate: keyOfDbDate(r.expenseDate),
@@ -175,7 +175,7 @@ export async function getAttachment(auth: AuthContext, claimId: string, id: stri
 
 type Filters = Omit<ExpenseQuery, 'page' | 'pageSize' | 'sort'>;
 
-async function listWhere(auth: AuthContext, q: Filters): Promise<Prisma.ExpenseClaimWhereInput> {
+export async function listWhere(auth: AuthContext, q: Filters): Promise<Prisma.ExpenseClaimWhereInput> {
   const scope = await expenseScope(auth);
   const and: Prisma.ExpenseClaimWhereInput[] = [scope.where, { expenseDate: { gte: dbDate(q.from), lte: dbDate(q.to) } }];
   for (const t of searchWords(q.search))

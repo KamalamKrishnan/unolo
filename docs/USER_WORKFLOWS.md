@@ -59,7 +59,8 @@ Steps marked (I) are interpreted — the reference UI was seen but the action wa
 
 ## W9. Reports
 1. Reports → Download Reports → click a card (e.g. Attendance Details) → choose date range, employees/teams → Download → CSV/XLSX file (I).
-2. Schedule Reports → ADD → report, frequency, recipients (I).
+2. Schedule Reports → Add → report (or a custom report), filters, frequency and time, period covered, format → the schedule runs as you; Run Now or wait, then Run history → Download (I). No recipients: email delivery isn't configured, so files stay in the run history for 30 days.
+3. Custom Reports → Add folder → Create Report → based on a report, choose and order columns, filters, default period, format → Create; later Download (choose the period), Move, Edit or Delete (I).
 
 ## W10. Account & platform settings
 1. Settings → Account → change timezone/currency → auto-save toast (I); upload logo; Change Password modal.

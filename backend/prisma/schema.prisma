@@ -62,6 +62,10 @@ model Company {
   orderSequence          OrderSequence?
   expenseClaims          ExpenseClaim[]
   expenseSettings        ExpenseSettings?
+  reportFolders          ReportFolder[]
+  customReports          CustomReport[]
+  reportSchedules        ReportSchedule[]
+  reportRuns             ReportRun[]
 }
 
 /// Permission set. Built-in roles have a fixed `key`; custom roles have key = null.
@@ -116,6 +120,7 @@ model User {
   directReports       User[]               @relation("UserReportsTo")
   managedEmployees    Employee[]           @relation("EmployeeManager")
   pendingExpenses     ExpenseClaim[]       @relation("ExpensePendingWith")
+  reportSchedules     ReportSchedule[]
   /// Set when this login belongs to a field employee (Marketing Person).
   employee            Employee?            @relation("EmployeeLogin")
   refreshTokens       RefreshToken[]
@@ -1159,4 +1164,112 @@ model ExpenseSettings {
   updatedAt            DateTime @updatedAt
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+}
+
+/// A folder for custom reports (Reports → Custom Reports). Shared by the company.
+model ReportFolder {
+  id          String   @id @default(uuid()) @db.Uuid
+  companyId   String   @db.Uuid
+  name        String   @db.VarChar(60)
+  sortOrder   Int      @default(0)
+  createdById String?  @db.Uuid
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  company Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  reports CustomReport[]
+
+  @@unique([companyId, name])
+}
+
+/// A saved report: a catalogue report (packages/shared/src/reports.ts) with chosen columns, filters and period.
+/// Shared by the company; each download runs with the caller's own permissions and data scope.
+model CustomReport {
+  id          String   @id @default(uuid()) @db.Uuid
+  companyId   String   @db.Uuid
+  folderId    String?  @db.Uuid
+  name        String   @db.VarChar(80)
+  description String?  @db.VarChar(255)
+  reportKey   String   @db.VarChar(40)
+  /// Column keys in output order.
+  columns     String[]
+  /// { teamId: string[], employeeId: string[], status: string[] }
+  filters     Json
+  /// A RANGE_PRESETS value.
+  rangePreset String   @db.VarChar(12)
+  format      String   @default("xlsx") @db.VarChar(4)
+  createdById String?  @db.Uuid
+  updatedById String?  @db.Uuid
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  company   Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  folder    ReportFolder?    @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  schedules ReportSchedule[]
+
+  @@unique([companyId, name])
+  @@index([folderId])
+}
+
+/// Runs a report on a timetable as its owner (with the owner's permissions and scope at run time).
+model ReportSchedule {
+  id             String    @id @default(uuid()) @db.Uuid
+  companyId      String    @db.Uuid
+  ownerId        String    @db.Uuid
+  name           String    @db.VarChar(80)
+  /// Catalogue report, or null when customReportId is set.
+  reportKey      String?   @db.VarChar(40)
+  customReportId String?   @db.Uuid
+  /// { teamId, employeeId, status } for catalogue reports.
+  filters        Json
+  rangePreset    String    @db.VarChar(12)
+  format         String    @default("xlsx") @db.VarChar(4)
+  /// daily | weekly | monthly
+  frequency      String    @db.VarChar(8)
+  /// Weekly: 0 = Sunday … 6 = Saturday.
+  weekday        Int?      @db.SmallInt
+  /// Monthly: 1–31 (shorter months run on their last day).
+  monthDay       Int?      @db.SmallInt
+  /// HH:MM in the company's time zone.
+  time           String    @db.VarChar(5)
+  active         Boolean   @default(true)
+  nextRunAt      DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  owner        User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  customReport CustomReport? @relation(fields: [customReportId], references: [id], onDelete: Cascade)
+  runs         ReportRun[]
+
+  @@index([companyId, ownerId])
+  @@index([active, nextRunAt])
+}
+
+/// One execution of a schedule (by the timetable or "Run now"). The file is kept for REPORT_RUN_RETENTION_DAYS.
+model ReportRun {
+  id         String    @id @default(uuid()) @db.Uuid
+  companyId  String    @db.Uuid
+  scheduleId String    @db.Uuid
+  /// schedule | manual
+  trigger    String    @db.VarChar(8)
+  /// running | succeeded | failed
+  status     String    @db.VarChar(10)
+  fromDate   DateTime  @db.Date
+  toDate     DateTime  @db.Date
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+  rowCount   Int?
+  fileName   String?   @db.VarChar(160)
+  mime       String?   @db.VarChar(100)
+  size       Int?
+  content    Bytes?
+  error      String?   @db.VarChar(500)
+  expiresAt  DateTime?
+
+  company  Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  schedule ReportSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+
+  @@index([scheduleId, startedAt])
+  @@index([expiresAt])
 }
