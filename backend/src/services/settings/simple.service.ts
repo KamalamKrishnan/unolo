@@ -47,6 +47,7 @@ const toCategoryDTO = (c: ExpenseCategory): ExpenseCategoryDTO => ({
   perClaimLimit: num(c.perClaimLimit),
   monthlyLimit: num(c.monthlyLimit),
   receiptRequired: c.receiptRequired,
+  ratePerKm: num(c.ratePerKm),
   createdAt: c.createdAt.toISOString(),
   updatedAt: c.updatedAt.toISOString(),
 });
@@ -55,12 +56,12 @@ export async function listExpenseCategories(companyId: string): Promise<ExpenseC
   return (await prisma.expenseCategory.findMany({ where: { companyId }, orderBy: { name: 'asc' } })).map(toCategoryDTO);
 }
 
-type CategoryParsed = Required<Omit<ExpenseCategoryInput, 'perClaimLimit' | 'monthlyLimit'>> & { perClaimLimit: number | null; monthlyLimit: number | null };
+type CategoryParsed = Required<Omit<ExpenseCategoryInput, 'perClaimLimit' | 'monthlyLimit' | 'ratePerKm'>> & { perClaimLimit: number | null; monthlyLimit: number | null; ratePerKm: number | null };
 
 export async function saveExpenseCategory(companyId: string, input: CategoryParsed, id?: string) {
   const clash = await prisma.expenseCategory.findFirst({ where: { companyId, name: { equals: input.name, mode: 'insensitive' }, NOT: id ? { id } : undefined } });
   if (clash) throw nameTaken('A category');
-  const data = { name: input.name, active: input.active, enableForAdvances: input.enableForAdvances, perClaimLimit: input.perClaimLimit, monthlyLimit: input.monthlyLimit, receiptRequired: input.receiptRequired };
+  const data = { name: input.name, active: input.active, enableForAdvances: input.enableForAdvances, perClaimLimit: input.perClaimLimit, monthlyLimit: input.monthlyLimit, receiptRequired: input.receiptRequired, ratePerKm: input.ratePerKm };
   if (id) {
     if (!(await prisma.expenseCategory.findFirst({ where: { id, companyId } }))) throw notFound('Category not found.');
     return toCategoryDTO(await prisma.expenseCategory.update({ where: { id }, data }));
@@ -75,9 +76,11 @@ export async function patchExpenseCategory(companyId: string, id: string, patch:
 }
 
 export async function deleteExpenseCategory(companyId: string, id: string) {
-  // Expense claims (Expenses module) will reference categories; until then deletion is free.
-  const n = await prisma.expenseCategory.deleteMany({ where: { id, companyId } });
-  if (n.count === 0) throw notFound('Category not found.');
+  if (!(await prisma.expenseCategory.findFirst({ where: { id, companyId }, select: { id: true } }))) throw notFound('Category not found.');
+  // Claims keep their category; turn the category off instead to stop new claims.
+  const inUse = await prisma.expenseClaim.count({ where: { categoryId: id } });
+  if (inUse) throw conflict(`${inUse} expense claim${inUse === 1 ? ' uses' : 's use'} this category. Turn it off instead to stop new claims.`);
+  await prisma.expenseCategory.delete({ where: { id } });
 }
 
 /* ---------------- API keys ---------------- */

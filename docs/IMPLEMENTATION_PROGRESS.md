@@ -94,10 +94,12 @@ This development machine has 7.7 GB RAM with about 0.5 GB free during test runs.
 - [ ] Leaves, second pass: attachments on requests (needs file storage), bulk balance upload (CSV import), leave encashment, notifications to approvers (needs Notifications)
 - [x] **Tasks** (2026-12-04, branch `stage-5-tasks`): overview, tasks management, field-app task API. Details below
 - [ ] Tasks, second pass: Routes and PJP Requests (Clients & Sites now exist; routes and journey plans still need building); a client on each task; photo and file fields (need file storage); bulk task upload (CSV import); Chats (needs the mobile app); extra columns per form field in the list
-- [x] **Clients & Sites** (2026-12-05, branch `stage-5-clients`, not yet committed): clients, sites, geofences, map views, move and convert, CSV. Details below
+- [x] **Clients & Sites** (2026-12-05, branch `stage-5-clients`): clients, sites, geofences, map views, move and convert, CSV. Details below
 - [ ] Clients & Sites, second pass: Client Templates and custom client fields (Settings → Client Templates), the reference's "Convert" (client template mapping), saved filters, polygon sites, address search (needs a geocoding service), geofence alerts and punch restrictions (need Notifications and attendance rules), the reference's "Tiers" and "Location Type" columns, bulk upload (CSV import), clients on tasks, Site Attendance, Routes and PJP, client and site overlays on the live map
-- [x] **Orders & Products** (2026-12-05, branch `stage-5-orders`, not yet committed): overview, orders (with SKU Details), products, receipt template, Settings → Orders, field-app order API. Details below
+- [x] **Orders & Products** (2026-12-05, branch `stage-5-orders`): overview, orders (with SKU Details), products, receipt template, Settings → Orders, field-app order API. Details below
 - [ ] Orders & Products, second pass: SKU images (need file storage), product CSV import, OTP while placing orders (needs SMS), emailing invoices to customers, custom fields for orders and products, the "Order" field type in task forms, Order and Sales reports (Reports module), order badges on Dashboard Card View, more Orders Summary groupings
+- [x] **Expenses** (2026-12-07, branch `stage-5-expenses`, not yet committed): overview, expense requests with the claim drawer (approve, partial approve, reject, mark as paid, receipts, history), Settings → Expense (rate per km, Additional Settings), field-app claim API. Details below
+- [ ] Expenses, second pass: advances (the "Enable For Advances" flag is stored only), the Dashboard's Expense Overview card and expense badges on Card View, Expense reports (Reports module), notifications to approvers (Notifications module), bulk approve and bulk mark as paid, a claim screen in the mobile app (the API exists), receipt OCR, multi-currency claims
 - [ ] Expenses
 - [ ] Reports (download catalogue)
 - [ ] Notifications
@@ -579,6 +581,53 @@ This development machine has 7.7 GB RAM with about 0.5 GB free during test runs.
   - It then passed 4/4 on its own and in 3 full auth-spec runs on a fresh API, and in the final full regression. No auth code changed on this branch.
   - The cause is not confirmed (no trace survived); a remount of the page after typing is the likely explanation. Left for a separate fix.
 - Not a defect: repeated reruns of the auth spec against the same API tripped the login lockout ("Too many failed attempts"). One wrong-password test uses `field.rep2` and adds a failed attempt per run; restarting the API (which re-seeds) clears it. Run the auth spec against a fresh API.
+
+### Expenses: what was built
+- **Claims come from the field:** the panel views and decides claims but never creates or edits them, as in the reference. Claims arrive through the field-app API (`/tracking/expenses`, with receipt upload first), the development simulator ("Simulate claim", only with `ENABLE_DEVICE_SIMULATOR=true`) and the seed.
+- **Database:** migration `20261205120510_expenses` adds `ExpenseClaim`, `ExpenseAttachment` (receipt bytes in the database, at most 700 KB, PNG/JPEG/PDF detected from the bytes), `ExpenseAction` (history) and `ExpenseSettings`, plus `ratePerKm` on categories. CHECK constraints on statuses, amounts, attachment size and type, and settings ranges.
+- **Rules (inferred; the reference tenant had no claims):**
+  - statuses Pending → Approved → Paid, Rejected, Withdrawn
+  - two-step approval: the reporting manager first (when Additional Settings says so and their role can approve expenses), then an admin; an all-scope approver's decision is final
+  - partial approval needs a comment; later approvers can't exceed the previous approval; a rejection needs a reason; nobody decides their own claim
+  - mark as paid by an all-scope approver, with a date (not in the future, not before approval) and an optional reference; no money is moved
+  - per-claim and monthly category limits, receipt required, submission window, inactive categories refused; the monthly limit is checked under a per-employee, per-category lock
+  - optimistic version checks, so concurrent decisions get 409; every step audited
+- **Frontend:**
+  - **Overview:** four KPI cards (Total Pending Expenses, Approved Expenses, Overdue Pending Requests, Overdue Approved Requests) as "count (₹amount)" with the change against yesterday and a "Yesterday" chip; Expenses Overview line chart and Pie Chart by category (metric and period); Top Expenses by Teams with search
+  - **Expense Requests:** the reference columns plus Status (with an Overdue badge); search; All Requests / Awaiting My Approval; date range (last 30 days by default); filter drawer (status, category, team, employee); sorting; column toggle; pagination; Total Claimed / Total Approved; CSV; refresh; Simulate claim
+  - **Claim drawer:** details, receipts (images inline, PDFs open in a new tab), history, payment details; Approve (amount defaults to the maximum, comment required when partial), Reject (reason), Mark as Paid (date and reference). Actions show only when the caller may take them
+  - **Settings → Expense:** a Rate per km field on categories (shown as "₹X per km"); an Additional Settings tab (route to the reporting manager first, pending and approved overdue days, submission window), read-only without `settings:edit`
+- **Seed:** a synthetic "Local Conveyance" per-km category and about 175 claims over 45 days in every status, with history and sample PDF receipts. Deterministic IDs, so re-seeding replaces only seeded claims.
+
+### Expenses: issues found and fixed during verification
+- **App: "Awaiting My Approval"** left out claims from employees without a login. The "not my own claim" condition (`NOT employee.userId = me`) also excluded rows where the user is null; it now allows null explicitly. Found by a backend test.
+- **App: the simulator** offered inactive employees, whose claims the API correctly refused ("Choose an active employee"). The options now say which employees are active; the simulator lists only active ones and the filter labels inactive ones. Found by mobile E2E; a backend test was added.
+- **App: PDF receipts** didn't open in Chrome, whose PDF viewer is blocked by a sandboxing CSP. PDFs are now served without the CSP (still `nosniff`, type detected from the bytes); images keep it.
+- **Test-only fixes:** listing tests used today's range, but the simulator dates claims up to two days back; they now use a three-day range.
+
+### Expenses: verified
+- **Shared:** 4 unit tests: exact per-km amounts with half-up rounding, claim normalisation and per-field errors, rejection reasons, range and settings limits.
+- **API:** 9 integration tests (`backend/test/expenses.test.ts`), all passing:
+  - submission rules: category active, date window, per-claim and monthly limits (including concurrent claims under the lock), receipts required, per-km amounts
+  - receipts: type detected from the bytes, size limit, ownership, linking, serving with the right headers, scope
+  - two-step approval, partial approval with comment, never exceeding the previous approval, rejection reason, who may decide and pay (403), decisions and payment on claims in the wrong status (409)
+  - not covered by a test yet: two decisions racing on the same claim (the version check), and an approver deciding their own claim (the rule is in `canDecide`)
+  - mark as paid rules; edit and withdraw rules
+  - list filters, search, sort, totals, "Awaiting My Approval" (including employees without a login), CSV
+  - overview KPIs (now and yesterday), trend, by category and top teams against hand-computed values
+  - Additional Settings, deleting a category in use (409), the Marketing Person's scope and read-only access, API tokens, the simulator (404 when off, active employees only)
+- **Frontend:** 5 component tests: receipt list (images inline, PDFs, new tab), partial approval sending exact amounts with the required comment, server errors shown in the reject dialog, no actions on a paid claim with its history and payment.
+- **E2E** (`e2e/expenses.spec.ts`, 7 tests per viewport; each viewport run on its own, no retries): desktop 7/7, tablet 7/7, mobile 7/7 after the fixes above. Covered:
+  - overview figures against the API, with axe
+  - request columns, the status filter, totals and CSV against the API
+  - a partial approval with comment, then mark as paid; a rejection with a reason; opening a PDF receipt
+  - "Awaiting My Approval"
+  - Settings → Expense: rate per km and Additional Settings saved and restored
+  - the Marketing Person's own scope, read-only drawer, and 403 from the API
+- **Full regression (2026-12-07):** backend 108/108, frontend 44/44, shared 18/18; typecheck clean; production build succeeds. Full desktop E2E suite (all modules, 125 tests) on a freshly seeded API with no retries: 124 passed and 1 failed, with no API errors.
+  - The failure was in Tasks ("create, edit, complete … then delete a task"), a race in the test: it counted the "Kavya Iyer" rows before its search had applied. Today's seed has exactly one such row on the unfiltered first page, so the count passed and the test opened a seeded task. The trace confirmed it: the row was clicked 0.25 s before the search response arrived. The test now matches its own task by its Internal Task ID and waits until no other row is shown (a stricter check). No Tasks code changed.
+  - The Tasks spec then passed 9/9 on desktop and 9/9 on tablet.
+  - On mobile it passed 8/9 the first time: the same test timed out at the employee picker (before the changed lines) during a slow run (5.7 min against about 4). It passed when rerun on its own. Intermittent under load; not reproduced.
 
 ## Stage 7: Functional verification
 ## Stage 8: Visual refinement

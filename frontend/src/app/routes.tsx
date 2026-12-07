@@ -59,6 +59,8 @@ const OrdersPage = lazy(() => import('@/pages/orders/OrdersPage'));
 const ProductsPage = lazy(() => import('@/pages/orders/ProductsPage'));
 const ReceiptTemplatePage = lazy(() => import('@/pages/orders/ReceiptTemplatePage'));
 const OrdersSettingsPage = lazy(() => import('@/pages/settings/OrdersSettingsPage'));
+const ExpenseOverviewPage = lazy(() => import('@/pages/expenses/OverviewPage'));
+const ExpenseRequestsPage = lazy(() => import('@/pages/expenses/RequestsPage'));
 
 const SCREENS: Record<string, () => ReactNode> = {
   '/': () => <DashboardOverviewPage />,
@@ -76,6 +78,8 @@ const SCREENS: Record<string, () => ReactNode> = {
   '/orders/products': () => <ProductsPage />,
   '/orders/receipt-template': () => <ReceiptTemplatePage />,
   '/settings/orders': () => <OrdersSettingsPage />,
+  '/expenses': () => <ExpenseOverviewPage />,
+  '/expenses/requests': () => <ExpenseRequestsPage />,
   '/attendance': () => <AttendanceOverviewPage />,
   '/attendance/shifts': () => <ShiftsPage />,
   '/attendance/muster': () => <MusterPage />,

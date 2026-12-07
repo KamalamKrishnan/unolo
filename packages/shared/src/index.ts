@@ -8,3 +8,4 @@ export * from './dashboard.js';
 export * from './tasks.js';
 export * from './clients.js';
 export * from './orders.js';
+export * from './expenses.js';

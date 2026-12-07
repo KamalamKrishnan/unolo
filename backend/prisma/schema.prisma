@@ -60,6 +60,8 @@ model Company {
   orders                 Order[]
   receiptTemplate        ReceiptTemplate?
   orderSequence          OrderSequence?
+  expenseClaims          ExpenseClaim[]
+  expenseSettings        ExpenseSettings?
 }
 
 /// Permission set. Built-in roles have a fixed `key`; custom roles have key = null.
@@ -113,6 +115,7 @@ model User {
   reportsTo           User?                @relation("UserReportsTo", fields: [reportsToId], references: [id], onDelete: SetNull)
   directReports       User[]               @relation("UserReportsTo")
   managedEmployees    Employee[]           @relation("EmployeeManager")
+  pendingExpenses     ExpenseClaim[]       @relation("ExpensePendingWith")
   /// Set when this login belongs to a field employee (Marketing Person).
   employee            Employee?            @relation("EmployeeLogin")
   refreshTokens       RefreshToken[]
@@ -140,6 +143,7 @@ model Team {
   tasks         Task[]
   orders        Order[]
   orderSettings TeamOrderSettings?
+  expenseClaims ExpenseClaim[]
 
   @@unique([companyId, name])
   @@index([parentId])
@@ -210,6 +214,7 @@ model Employee {
   notifications          Notification[]
   tasks                  Task[]
   orders                 Order[]
+  expenseClaims          ExpenseClaim[]
 
   @@index([companyId, deletedAt])
   @@index([teamId])
@@ -319,10 +324,13 @@ model ExpenseCategory {
   /// Maximum total per employee per calendar month. Null = no limit.
   monthlyLimit      Decimal? @db.Decimal(12, 2)
   receiptRequired   Boolean  @default(false)
+  /// Set for categories paid per km: the claim amount is distance × rate.
+  ratePerKm         Decimal? @db.Decimal(10, 2)
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
-  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  company Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  claims  ExpenseClaim[]
 
   @@unique([companyId, name])
 }
@@ -1046,6 +1054,109 @@ model ReceiptTemplate {
   terms       String?  @db.VarChar(2000)
   updatedById String?  @db.Uuid
   updatedAt   DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+}
+
+/// An expense claim from the field app. While pending, pendingWithId names the reporting manager who
+/// must approve first; null means any admin (an all-scope approver) may decide. The approved amount
+/// may be lower than the claim. Timestamps record when the claim left each state, so the overview can
+/// reconstruct what was pending or awaiting payment at any moment. Status values are inferred.
+model ExpenseClaim {
+  id            String    @id @default(uuid()) @db.Uuid
+  companyId     String    @db.Uuid
+  employeeId    String    @db.Uuid
+  /// The employee's team when the claim was submitted.
+  teamId        String?   @db.Uuid
+  categoryId    String    @db.Uuid
+  expenseDate   DateTime  @db.Date
+  description   String    @db.VarChar(500)
+  distanceKm    Decimal?  @db.Decimal(10, 2)
+  /// The category's rate when the claim was submitted (per-km categories only).
+  ratePerKm     Decimal?  @db.Decimal(10, 2)
+  claimed       Decimal   @db.Decimal(12, 2)
+  /// The amount the latest approver agreed to.
+  lastApproved  Decimal?  @db.Decimal(12, 2)
+  /// The final approved amount.
+  approved      Decimal?  @db.Decimal(12, 2)
+  /// pending | approved | rejected | paid | withdrawn
+  status        String    @default("pending") @db.VarChar(10)
+  pendingWithId String?   @db.Uuid
+  /// Latest approver or employee comment.
+  comment       String?   @db.VarChar(500)
+  /// Incremented on every change; status changes are conditional on it.
+  version       Int       @default(0)
+  submittedAt   DateTime  @default(now())
+  /// When the claim stopped being pending (approved, rejected or withdrawn).
+  leftPendingAt DateTime?
+  approvedAt    DateTime?
+  paidAt        DateTime?
+  paidOn        DateTime? @db.Date
+  paidReference String?   @db.VarChar(100)
+  paidById      String?   @db.Uuid
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  company     Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee    Employee            @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  team        Team?               @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  category    ExpenseCategory     @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  pendingWith User?               @relation("ExpensePendingWith", fields: [pendingWithId], references: [id], onDelete: SetNull)
+  attachments ExpenseAttachment[]
+  actions     ExpenseAction[]
+
+  @@index([companyId, expenseDate])
+  @@index([employeeId, categoryId, expenseDate])
+  @@index([companyId, status])
+  @@index([pendingWithId])
+  @@index([categoryId])
+}
+
+/// A receipt (PNG, JPEG or PDF, at most 700 KB), stored in the database so no file storage is needed.
+/// Uploaded before the claim is submitted; claimId stays null until then.
+model ExpenseAttachment {
+  id         String   @id @default(uuid()) @db.Uuid
+  companyId  String   @db.Uuid
+  /// The employee who uploaded it; only they can attach it to a claim.
+  employeeId String   @db.Uuid
+  claimId    String?  @db.Uuid
+  name       String   @db.VarChar(120)
+  mime       String   @db.VarChar(40)
+  size       Int
+  bytes      Bytes
+  createdAt  DateTime @default(now())
+
+  claim ExpenseClaim? @relation(fields: [claimId], references: [id], onDelete: Cascade)
+
+  @@index([claimId])
+  @@index([employeeId, claimId])
+  @@index([companyId, createdAt])
+}
+
+/// History of a claim: submitted, edited, approved (with the amount), rejected, paid, withdrawn.
+model ExpenseAction {
+  id        String   @id @default(uuid()) @db.Uuid
+  claimId   String   @db.Uuid
+  /// submit | edit | approve | reject | pay | withdraw
+  action    String   @db.VarChar(10)
+  actorId   String?  @db.Uuid
+  amount    Decimal? @db.Decimal(12, 2)
+  comment   String?  @db.VarChar(500)
+  createdAt DateTime @default(now())
+
+  claim ExpenseClaim @relation(fields: [claimId], references: [id], onDelete: Cascade)
+
+  @@index([claimId, createdAt])
+}
+
+/// Settings → Expense → Additional Settings (inferred: the reference page rendered blank).
+model ExpenseSettings {
+  companyId            String   @id @db.Uuid
+  managerApproval      Boolean  @default(true)
+  pendingOverdueDays   Int      @default(7)
+  approvedOverdueDays  Int      @default(15)
+  submissionWindowDays Int      @default(30)
+  updatedAt            DateTime @updatedAt
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
 }

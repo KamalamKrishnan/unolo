@@ -138,6 +138,8 @@ export const expenseCategoryInputSchema = z
     perClaimLimit: money.nullable().default(null),
     monthlyLimit: money.nullable().default(null),
     receiptRequired: z.boolean().default(false),
+    /** Set for categories paid per km (e.g. travel): the claim amount is distance × rate. */
+    ratePerKm: money.refine((n) => n > 0, 'Enter a rate above 0').refine((n) => n <= 10_000, 'At most 10,000 per km').nullable().default(null),
   })
   .refine((v) => v.perClaimLimit === null || v.monthlyLimit === null || v.monthlyLimit >= v.perClaimLimit, {
     path: ['monthlyLimit'],
@@ -152,6 +154,7 @@ export interface ExpenseCategoryDTO {
   perClaimLimit: number | null;
   monthlyLimit: number | null;
   receiptRequired: boolean;
+  ratePerKm: number | null;
   createdAt: string;
   updatedAt: string;
 }

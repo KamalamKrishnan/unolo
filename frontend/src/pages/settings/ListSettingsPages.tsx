@@ -21,6 +21,7 @@ import {
 import {
   Badge,
   Button,
+  Card,
   Checkbox,
   ConfirmDialog,
   DataTable,
@@ -30,6 +31,7 @@ import {
   OptionsEditor,
   Select,
   Switch,
+  Tabs,
   TextField,
   Tooltip,
   useToast,
@@ -56,6 +58,7 @@ import {
   useSiteTypes,
 } from '@/services/settings';
 import { SettingsCard } from './AccountModulesPages';
+import { ExpenseAdditionalSettings } from './ExpenseAdditionalSettings';
 
 function FormError({ message }: { message: string | null }) {
   if (!message) return null;
@@ -335,7 +338,7 @@ type EcIn = z.input<typeof expenseCategoryInputSchema>;
 type EcOut = z.output<typeof expenseCategoryInputSchema>;
 
 /** Amount input that maps "" ↔ null (no limit). */
-function MoneyField({ label, value, onChange, error, currency, hint }: { label: string; value: number | null | undefined; onChange: (v: number | null) => void; error?: string; currency: string; hint?: string }) {
+function MoneyField({ label, value, onChange, error, currency, hint, placeholder = 'No limit' }: { label: string; value: number | null | undefined; onChange: (v: number | null) => void; error?: string; currency: string; hint?: string; placeholder?: string }) {
   const [text, setText] = useState(value === null || value === undefined ? '' : String(value));
   useEffect(() => setText(value === null || value === undefined ? '' : String(value)), [value]);
   return (
@@ -343,7 +346,7 @@ function MoneyField({ label, value, onChange, error, currency, hint }: { label: 
       label={label}
       inputMode="decimal"
       value={text}
-      placeholder="No limit"
+      placeholder={placeholder}
       hint={hint}
       leftIcon={<span className="text-xs font-semibold">{currency}</span>}
       error={error}
@@ -368,8 +371,8 @@ function ExpenseCategoryModal({ category, open, onClose }: { category: ExpenseCa
     setFormError(null);
     reset(
       category
-        ? { name: category.name, active: category.active, enableForAdvances: category.enableForAdvances, perClaimLimit: category.perClaimLimit, monthlyLimit: category.monthlyLimit, receiptRequired: category.receiptRequired }
-        : { name: '', active: true, enableForAdvances: false, perClaimLimit: null, monthlyLimit: null, receiptRequired: false },
+        ? { name: category.name, active: category.active, enableForAdvances: category.enableForAdvances, perClaimLimit: category.perClaimLimit, monthlyLimit: category.monthlyLimit, receiptRequired: category.receiptRequired, ratePerKm: category.ratePerKm }
+        : { name: '', active: true, enableForAdvances: false, perClaimLimit: null, monthlyLimit: null, receiptRequired: false, ratePerKm: null },
     );
   }, [open, category, reset]);
 
@@ -380,7 +383,7 @@ function ExpenseCategoryModal({ category, open, onClose }: { category: ExpenseCa
       toast.success(category ? 'Category updated' : 'Category created', v.name);
       onClose();
     } catch (e) {
-      setFormError(applyApiErrors(e, setError, ['name', 'perClaimLimit', 'monthlyLimit']));
+      setFormError(applyApiErrors(e, setError, ['name', 'perClaimLimit', 'monthlyLimit', 'ratePerKm']));
     }
   });
 
@@ -408,6 +411,21 @@ function ExpenseCategoryModal({ category, open, onClose }: { category: ExpenseCa
           <Controller control={control} name="perClaimLimit" render={({ field }) => <MoneyField label="Limit per claim" currency={currency} value={field.value} onChange={field.onChange} error={formState.errors.perClaimLimit?.message} />} />
           <Controller control={control} name="monthlyLimit" render={({ field }) => <MoneyField label="Monthly limit per employee" currency={currency} value={field.value} onChange={field.onChange} error={formState.errors.monthlyLimit?.message} />} />
         </div>
+        <Controller
+          control={control}
+          name="ratePerKm"
+          render={({ field }) => (
+            <MoneyField
+              label="Rate per km"
+              currency={currency}
+              placeholder="Not paid per km"
+              value={field.value}
+              onChange={field.onChange}
+              hint="Leave blank for claims with an amount. When set, employees enter the distance travelled and the amount is distance × rate."
+              error={formState.errors.ratePerKm?.message}
+            />
+          )}
+        />
         <div className="flex flex-col gap-3">
           <Controller control={control} name="receiptRequired" render={({ field }) => <Checkbox label="Receipt photo required" checked={!!field.value} onChange={(e) => field.onChange(e.target.checked)} />} />
           <Controller control={control} name="enableForAdvances" render={({ field }) => <Checkbox label="Enable for advances" checked={!!field.value} onChange={(e) => field.onChange(e.target.checked)} />} />
@@ -417,6 +435,8 @@ function ExpenseCategoryModal({ category, open, onClose }: { category: ExpenseCa
     </Modal>
   );
 }
+
+type ExpenseTab = 'expense' | 'additional';
 
 export function ExpenseSettingsPage() {
   const toast = useToast();
@@ -429,6 +449,7 @@ export function ExpenseSettingsPage() {
   const del = useDeleteExpenseCategory();
   const [editing, setEditing] = useState<ExpenseCategoryDTO | null | undefined>(undefined);
   const [deleting, setDeleting] = useState<ExpenseCategoryDTO | null>(null);
+  const [tab, setTab] = useState<ExpenseTab>('expense');
 
   const setFlag = async (c: ExpenseCategoryDTO, p: { active?: boolean; enableForAdvances?: boolean }) => {
     try {
@@ -442,7 +463,13 @@ export function ExpenseSettingsPage() {
   const columns = useMemo<ColumnDef<ExpenseCategoryDTO>[]>(
     () => [
       { accessorKey: 'name', header: 'Category', cell: ({ row }) => <span className="font-medium text-ink">{row.original.name}</span> },
-      { id: 'limits', header: 'Limits', enableSorting: false, cell: ({ row }) => <span className="whitespace-nowrap text-xs">{limit(row.original.perClaimLimit)} / claim · {limit(row.original.monthlyLimit)} / month</span> },
+      { id: 'limits', header: 'Limits', enableSorting: false, cell: ({ row }) => (
+          <span className="whitespace-nowrap text-xs">
+            {limit(row.original.perClaimLimit)} / claim · {limit(row.original.monthlyLimit)} / month
+            {row.original.ratePerKm !== null && <span className="block text-ink-muted">{formatCurrency(row.original.ratePerKm, currency)} per km</span>}
+          </span>
+        ),
+      },
       { id: 'created', accessorFn: (r) => r.createdAt, header: 'Created On', cell: ({ row }) => formatDate(row.original.createdAt) },
       { id: 'modified', accessorFn: (r) => r.updatedAt, header: 'Modified On', cell: ({ row }) => formatDate(row.original.updatedAt) },
       {
@@ -460,6 +487,21 @@ export function ExpenseSettingsPage() {
 
   return (
     <>
+      <Card>
+        <Tabs<ExpenseTab>
+          ariaLabel="Expense settings"
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            { value: 'expense', label: 'Expense' },
+            { value: 'additional', label: 'Additional Settings' },
+          ]}
+          className="px-2"
+        />
+      </Card>
+      {tab === 'additional' ? (
+        <ExpenseAdditionalSettings />
+      ) : (
       <SettingsCard
         title="Categories & Limits"
         description="Expense categories employees can claim against, with optional per-claim and monthly limits."
@@ -475,6 +517,7 @@ export function ExpenseSettingsPage() {
           <DataTable caption="Expense categories" pageSize={50} columns={columns} data={q.data ?? []} getRowId={(r) => r.id} loading={q.isPending} error={q.error} onRetry={() => void q.refetch()} emptyTitle="No categories yet" />
         </div>
       </SettingsCard>
+      )}
       <ExpenseCategoryModal category={editing ?? null} open={editing !== undefined} onClose={() => setEditing(undefined)} />
       <ConfirmDialog
         open={!!deleting}

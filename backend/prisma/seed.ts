@@ -12,6 +12,7 @@ import { seedTracking } from './seed-tracking.js';
 import { seedTasks } from './seed-tasks.js';
 import { seedClients } from './seed-clients.js';
 import { clearDemoClientOrders, seedOrders } from './seed-orders.js';
+import { seedExpenses } from './seed-expenses.js';
 import { DEFAULT_ROLE_PERMISSIONS, DEFAULT_ROLE_SCOPE, MODULES, ROLE_LABELS, type BuiltInRole } from '@fieldops/shared';
 
 const prisma = new PrismaClient();
@@ -204,8 +205,9 @@ async function main() {
   const cs = await seedClients(prisma, cid, meera);
   // After tasks and clients: orders go to the demo clients and some link to completed tasks.
   const od = await seedOrders(prisma, cid, company.timezone, meera, userIds['field.rep@example.com']);
+  const ex = await seedExpenses(prisma, cid, company.timezone, userIds['field.rep@example.com']);
 
-  console.log(`Seeded "${COMPANY_NAME}": 6 teams, 4 designations, 24 employees, ${att.shifts} shifts, ${att.punches} punches, ${lv.requests} leave requests, ${lv.compOff} comp-off requests, ${tr.pings} location samples, ${tr.deviceReports} device reports, ${tk.tasks} tasks, ${cs.clients} clients, ${cs.sites} sites, ${cs.geofences} geofences, ${od.products} products, ${od.orders} orders, ${USERS.length} logins: ${USERS.map((u) => `${u.email} (${ROLE_LABELS[u.role]})`).join(', ')}`);
+  console.log(`Seeded "${COMPANY_NAME}": 6 teams, 4 designations, 24 employees, ${att.shifts} shifts, ${att.punches} punches, ${lv.requests} leave requests, ${lv.compOff} comp-off requests, ${tr.pings} location samples, ${tr.deviceReports} device reports, ${tk.tasks} tasks, ${cs.clients} clients, ${cs.sites} sites, ${cs.geofences} geofences, ${od.products} products, ${od.orders} orders, ${ex.claims} expense claims, ${USERS.length} logins: ${USERS.map((u) => `${u.email} (${ROLE_LABELS[u.role]})`).join(', ')}`);
 }
 
 main()

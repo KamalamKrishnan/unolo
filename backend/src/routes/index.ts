@@ -12,6 +12,7 @@ import { dashboard } from './dashboard.js';
 import { tasks } from './tasks.js';
 import { clients } from './clients.js';
 import { ordersRouter } from './orders.js';
+import { expensesRouter } from './expenses.js';
 
 export const api = Router();
 
@@ -56,3 +57,4 @@ api.use(dashboard);
 api.use(tasks);
 api.use(clients);
 api.use(ordersRouter);
+api.use(expensesRouter);

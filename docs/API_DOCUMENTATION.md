@@ -183,7 +183,7 @@ Reads need `settings:view`; changes need `settings:edit`. Only the built-in Admi
 | Modules | `PUT /settings/modules` `{ enabledModules }` | Dashboard, Organization and Settings cannot be turned off. A module that is off is hidden in navigation and returns 403 from its API, including for API keys |
 | Custom fields | `GET`, `POST`, `PUT /:id`, `DELETE /:id`, `POST /settings/custom-fields/reorder` `{ ids }` | Types: text, number, date, dropdown (2–50 unique options), checkbox. The type can't change after creation (409 `TYPE_LOCKED`) |
 | Site types | `GET`, `POST`, `PUT /:id`, `DELETE /:id` on `/settings/site-types` | Name 3–50 characters, unique |
-| Expense categories | `GET`, `POST`, `PUT /:id`, `PATCH /:id` `{ active?, enableForAdvances? }`, `DELETE /:id` | Optional `perClaimLimit` and `monthlyLimit` (2 decimals; monthly ≥ per-claim); `receiptRequired` |
+| Expense categories | `GET`, `POST`, `PUT /:id`, `PATCH /:id` `{ active?, enableForAdvances? }`, `DELETE /:id` | Optional `perClaimLimit` and `monthlyLimit` (2 decimals; monthly ≥ per-claim); `receiptRequired`; optional `ratePerKm` (above 0, at most 10,000) for categories paid per km. A category used by any claim can't be deleted (409; turn it off instead) |
 | Leave types | `/settings/leave-types` (CRUD) | Category: regular, comp_off or auto_earned. Can't be deleted while used in a policy |
 | Leave policies | `/settings/leave-policies` (CRUD; create and update return the full list) | `{ name, cycleStartMonth 1–12, approvalFlow: manager \| manager_then_admin \| admin, rules: [{ leaveTypeId, daysPerYear, carryForwardMax ≤ daysPerYear, allowHalfDay }] }`. Each type appears once; days in whole or half steps. Can't be deleted while assigned to employees |
 | Holidays | `/settings/holidays?year=2026` (CRUD) | `{ name, date, optional }`, unique per name and date. Deleting a holiday removes it from every plan |
@@ -485,3 +485,53 @@ API access tokens can read (and export, if granted) but never write: products, o
 **Inferred** (the reference tenant had no orders, so only the list layouts, columns and settings were seen): the four statuses and who may change them, the order drawer, the SKU Details columns, the overview's metric and period options and KPI definitions, and payments as records.
 
 **Not built yet:** SKU images (need file storage), product CSV import, OTP verification while placing orders (needs SMS), emailing invoices to customers (Custom recipients), custom fields for orders and products, the "Order" field type in task forms, Order and Sales reports (Reports module), and order badges on Dashboard Card View.
+
+## Expenses
+
+**Claims** are submitted in the field (the mobile app's API below, the development simulator, or the seed). The panel views, approves, rejects and marks them as paid but never creates or edits them, as in the reference.
+
+Scope: all-scope callers see every claim. Own-scope callers see their own claims and their reportees' (employees whose reporting manager they are). API access tokens can read and export (if granted) but never write.
+
+| Permission | Allows |
+|---|---|
+| `expenses:view` | Every `GET` below except the CSV, including receipts |
+| `expenses:create` | Submitting, editing and withdrawing your own claims, uploading receipts (field app); the simulator |
+| `expenses:approve` | Approving and rejecting claims you may decide (see below); marking approved claims as paid (all-scope only) |
+| `expenses:export` | CSV |
+| `settings:view` / `settings:edit` | Categories and Additional Settings |
+
+**Money** travels as decimal strings with two places, computed exactly in paise (as for orders) and stored as `numeric(12,2)`. For a category with `ratePerKm`, the claim amount is `distanceKm × ratePerKm`, rounded half up to the paisa; the category's rate at submission is kept on the claim.
+
+**Statuses and approval (inferred):**
+- A new claim is `pending`. If Additional Settings → "Send claims to the reporting manager first" is on and the employee's reporting manager is an active user whose role has `expenses:approve`, the claim waits for them (`pendingWith` = their name); otherwise it waits for any admin (`pendingWith` = `"Admin"`).
+- The manager it waits for may approve (full or partial; it then waits for an admin, still `pending`, with `lastApproved` set) or reject. Any all-scope approver may decide at any stage, and their approval is final (`approved`).
+- An approval can't exceed the previous approval (or the claim), and approving less needs a comment. Rejecting needs a reason (3+ characters). Nobody decides their own claim.
+- `approved` → `paid` by an all-scope approver, with a payment date (not in the future, not before approval) and an optional reference. Nothing is transferred by the app.
+- The employee may edit a pending claim until someone has approved part of it, and withdraw it while pending (`withdrawn`). Rejected, withdrawn and paid claims are final.
+- Every status change is a conditional update on a version number, so concurrent decisions get 409. Each step is recorded in the claim's history and audited.
+
+| Area | Endpoints | Rules |
+|---|---|---|
+| Claims | `GET /expenses?from&to&search&status&categoryId&teamId&employeeId&actionable&sort&page&pageSize` | `from`/`to` are expense dates, at most 93 days. Search matches description, category, team, employee name and ID (every word). `status`: comma-separated `pending`, `approved`, `rejected`, `paid`, `withdrawn`. `teamId` is the employee's team at submission. `actionable=mine`: pending claims waiting for you (and, for all-scope approvers, those waiting for any admin), never your own. `sort`: `expenseDate` (default, newest first), `employee`, `category`, `distanceKm`, `claimed`, `lastApproved`, `team`, `status`, `submittedAt`. The response adds `totals: { claimed, approved }` over every matching claim except rejected and withdrawn ones. Each row has `overdue` |
+| | `GET /expenses/:id` | Receipts (with URLs), history (action, actor, amount, comment, time), payment details, `canDecide`, `canPay` and `maxApprovable` for the caller. 404 outside your scope |
+| | `GET /expenses/:id/attachments/:attachmentId` | The receipt bytes, for callers who can see the claim (404 otherwise). `Content-Type` is the type detected on upload, with `nosniff`; images are served under a sandboxing CSP. `Cache-Control: private` |
+| | `GET /expenses.csv?…` | The same filters and sort, up to 10,000 rows, audited. Columns: Expense Date, Employee Name, Employee ID, Designation, Description, Category, Distance Travelled (km), Claimed Amount, Last Approved Amount, Approved Amount, Status, Comment, Team, Pending With, Submitted At, Paid On, Payment Reference |
+| | `GET /expenses/options` | Teams, employees in your scope (with `active`), and categories (with `active`) |
+| | `POST /expenses/:id/decision` `{ decision: approve\|reject, amount?, comment? }` | See the approval rules above. `amount` defaults to `maxApprovable`. Audited |
+| | `POST /expenses/:id/pay` `{ paidOn, reference? }` | Approved claims only (409 otherwise). Audited |
+| Overview | `GET /expenses/overview/kpis` | `now` and `yesterday` (end of yesterday, company time), each with `pending`, `approved`, `overduePending`, `overdueApproved` as `{ count, amount }`, plus the two thresholds. Pending uses the claimed amount; approved means approved and unpaid, with the approved amount. Snapshots are rebuilt from the claims' submitted, decided, approved and paid times |
+| | `GET /expenses/overview/trend?period=week\|month&metric=claimed\|approved\|count` | One point per expense date of this week (Monday first) or this month; days still to come have `value: null`. Claimed and count leave out rejected and withdrawn claims; approved counts approved and paid claims |
+| | `GET /expenses/overview/by-category?period&metric` | Categories with a value above zero, largest first |
+| | `GET /expenses/overview/top-teams?period&search` | Top 10 teams by claimed amount: `count`, `claimed`, `approved` |
+| Additional Settings | `GET /settings/expense-settings`, `PUT /settings/expense-settings` `{ managerApproval, pendingOverdueDays 1–90, approvedOverdueDays 1–90, submissionWindowDays 1–365 }` | Defaults: on, 7, 15, 30. Audited |
+| Field app | `GET /tracking/expense-categories` | Active categories with limits, rate per km and receipt rule |
+| | `GET /tracking/expenses?from&to` | The caller's claims with expense dates in the range (at most 93 days, 200 claims) |
+| | `POST /tracking/expense-attachments` `{ name, dataUrl }` | Uploads a receipt before submitting. PNG, JPEG or PDF, detected from the bytes (the declared type is ignored), at most 700 KB (the JSON body limit is 1 MB). Returns `{ id, name, mime, size }`. Files not attached to a claim within a day are removed; at most 20 waiting per employee |
+| | `POST /tracking/expenses` `{ categoryId, expenseDate, description, amount?, distanceKm?, attachmentIds? }` | As the signed-in employee (403 for API tokens). Checked per field: the category is active; the date is not in the future and within the submission window; the amount (or, for per-km categories, the distance) is given and within the per-claim limit; receipts are required when the category says so, belong to you and aren't on another claim (at most 3); the monthly category limit (claims that aren't rejected or withdrawn, at their approved amount once decided) is checked under a per-employee, per-category lock, so concurrent claims can't exceed it. Audited |
+| | `PUT /tracking/expenses/:id` `{ …same }` | Your own pending claim with no approval yet (409 otherwise). The receipt list replaces the previous one; receipts left out are deleted. Audited |
+| | `POST /tracking/expenses/:id/withdraw` `{ comment? }` | Your own pending claim. Audited |
+| Simulator | `POST /expenses/simulate` `{ employeeId?, categoryId? }` | **404 unless `ENABLE_DEVICE_SIMULATOR=true`.** Submits a claim as the mobile app would, with the same checks: an amount within the per-claim and remaining monthly limit, dated up to two days back, with a generated sample PDF receipt when the category requires one. All-scope callers may act for any active employee; others act as themselves. `GET /expenses/config` returns `{ deviceSimulator }` |
+
+**Inferred** (the reference tenant had no claims; the overview, list columns and category settings were seen, and Additional Settings rendered blank): the statuses, the two-step approval and partial approval, payment records, the overview KPI definitions and chart options, the per-km rate, and the Additional Settings options.
+
+**Not built yet:** advances (the "Enable For Advances" flag is stored only), multi-currency claims, notifications to approvers (Notifications module), Expense reports (Reports module), the Expense Overview card on the Dashboard and expense badges on Card View (Dashboard second pass).

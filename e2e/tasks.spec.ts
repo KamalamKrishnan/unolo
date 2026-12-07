@@ -55,7 +55,9 @@ test.describe('tasks (admin)', () => {
     await toast(page, 'Task created');
 
     await page.getByLabel('Search tasks by employee, task type, address or ID').fill(id);
-    const row = page.getByRole('row').filter({ hasText: 'Kavya Iyer' });
+    // Match the new task by its ID: until the search applies, the table can still show a seeded Kavya Iyer task.
+    await expect(page.getByRole('row').filter({ hasText: 'Kavya Iyer' }).filter({ hasNotText: id })).toHaveCount(0);
+    const row = page.getByRole('row').filter({ hasText: 'Kavya Iyer' }).filter({ hasText: id });
     await expect(row).toHaveCount(1);
     await expect(row).toContainText('Payment Collection');
     await row.click();
