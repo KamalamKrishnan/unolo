@@ -10,7 +10,7 @@
  *   Seeded employee #0 (the Marketing Person login) always has a task later today.
  * - Upcoming weekdays get 1–2 tasks each. "Central" has open team tasks (no employee yet).
  */
-import type { Prisma, PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '../src/generated/prisma/client.js';
 import { addDays, dateRange, localDateKey, localDayBounds, weekday, zonedTimeToUtc } from '../src/utils/dates.js';
 
 const PAST_DAYS = 20;

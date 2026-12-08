@@ -12,7 +12,7 @@
  * pending; about half carry a full or partial collection; some are linked to the employee's task.
  */
 import { randomUUID } from 'node:crypto';
-import type { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '../src/generated/prisma/client.js';
 import { fromMinor, invoiceNumber, priceLine, priceOrder, toMinor } from '@fieldops/shared';
 import { addDays, localDateKey, zonedTimeToUtc, localDayBounds } from '../src/utils/dates.js';
 

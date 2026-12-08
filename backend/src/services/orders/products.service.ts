@@ -1,4 +1,4 @@
-import { Prisma, type Product } from '@prisma/client';
+import { Prisma, type Product } from '../../generated/prisma/client.js';
 import { PRODUCT_SORTS, type Paginated, type ProductDTO, type ProductInputParsed, type ProductOptionsDTO, type ProductQuery, fileUrl } from '@fieldops/shared';
 import { setAttachedFiles } from '../files/files.service.js';
 import { prisma } from '../../db.js';

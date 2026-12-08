@@ -5,7 +5,7 @@
  * approving one (tasks:edit, not for your own plan) creates a visit task per stop and day.
  */
 import { randomUUID } from 'node:crypto';
-import { Prisma } from '@prisma/client';
+import { Prisma } from '../../generated/prisma/client.js';
 import {
   PJP_DAY_START,
   PJP_VISIT_MINUTES,

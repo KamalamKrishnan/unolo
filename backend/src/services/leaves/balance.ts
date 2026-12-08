@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from '../../generated/prisma/client.js';
 import type { LeaveBalanceItem, LeaveBalanceRow, LeaveTransactionDTO } from '@fieldops/shared';
 import { prisma } from '../../db.js';
 import { addDays, dbDate, keyOfDbDate } from '../../utils/dates.js';

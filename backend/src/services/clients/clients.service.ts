@@ -1,4 +1,4 @@
-import { Prisma, type Client } from '@prisma/client';
+import { Prisma, type Client } from '../../generated/prisma/client.js';
 import {
   CLIENT_SORTS,
   CLIENT_VISIBILITY_LABELS,

@@ -1,4 +1,4 @@
-import { Prisma, type Geofence } from '@prisma/client';
+import { Prisma, type Geofence } from '../../generated/prisma/client.js';
 import {
   GEOFENCE_PURPOSE_LABELS,
   GEOFENCE_SORTS,

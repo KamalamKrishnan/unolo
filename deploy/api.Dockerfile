@@ -4,7 +4,6 @@
 
 FROM node:22-bookworm-slim AS build
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
 COPY package.json package-lock.json ./
 COPY packages/shared/package.json packages/shared/
 COPY backend/package.json backend/
@@ -12,29 +11,30 @@ COPY frontend/package.json frontend/
 RUN npm ci --ignore-scripts
 COPY packages/shared packages/shared
 COPY backend backend
-RUN npx prisma generate --schema backend/prisma/schema.prisma \
+# Prisma 7: the client is generated into backend/src/generated (settings in backend/prisma.config.ts)
+# and compiled into backend/dist with the rest of the API. No query engine binary is involved.
+RUN cd backend && npx prisma generate && cd .. \
  && npm run build -w @fieldops/shared \
  && npm run build -w backend
 
-# One-off migration job: has the Prisma CLI (a dev dependency) and the migrations.
+# One-off migration job: has the Prisma CLI (a dev dependency), prisma.config.ts and the migrations.
 FROM build AS migrate
 WORKDIR /app/backend
 CMD ["npx", "prisma", "migrate", "deploy"]
 
 FROM node:22-bookworm-slim AS api
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production
 COPY package.json package-lock.json ./
 COPY packages/shared/package.json packages/shared/
 COPY backend/package.json backend/
 COPY frontend/package.json frontend/
 RUN npm ci --omit=dev --ignore-scripts -w backend -w @fieldops/shared && npm cache clean --force
-# Generated Prisma client (engine built for this same base image) and the compiled code.
-COPY --from=build /app/node_modules/.prisma node_modules/.prisma
+# Compiled code, including the generated Prisma client (backend/dist/generated). At runtime only the
+# @prisma/client runtime, @prisma/adapter-pg and pg are needed (installed above). Scripts stay off: the
+# backend's postinstall (`prisma generate`) needs the CLI, which is a dev dependency.
 COPY --from=build /app/packages/shared/dist packages/shared/dist
 COPY --from=build /app/backend/dist backend/dist
-COPY --from=build /app/backend/prisma/schema.prisma backend/prisma/schema.prisma
 USER node
 WORKDIR /app/backend
 EXPOSE 4000

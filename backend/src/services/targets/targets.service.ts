@@ -6,7 +6,7 @@
  * and their reportees) and of those employees' teams. Writing needs targets:create / edit / delete, and
  * the assignee must be in the writer's scope. Nobody but an all-scope user changes a target set for themself.
  */
-import { Prisma } from '@prisma/client';
+import { Prisma } from '../../generated/prisma/client.js';
 import {
   elapsedPct,
   fromMinor,

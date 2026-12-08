@@ -5,7 +5,7 @@
  * Re-runnable: shifts/patterns are upserted, and the last SEED_DAYS of seeded
  * ("mobile") punches for seeded employees are regenerated relative to today.
  */
-import type { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '../src/generated/prisma/client.js';
 import { addDays, dateRange, dbDate, localDateKey, weekday, zonedTimeToUtc } from '../src/utils/dates.js';
 
 const SEED_DAYS = 30;

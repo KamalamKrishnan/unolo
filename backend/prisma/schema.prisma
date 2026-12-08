@@ -1,13 +1,17 @@
 // FieldOps database schema.
 // Stage 4 covers tenancy, identity and sessions. Business entities are added module by module (Stage 5+).
 
+// Prisma 7: the client is generated into src/ (compiled with the API) and connects through the
+// PostgreSQL driver adapter (src/db.ts). The connection URL lives in prisma.config.ts.
 generator client {
-  provider = "prisma-client-js"
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
 }
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
 /// A customer workspace. Every business table carries companyId.

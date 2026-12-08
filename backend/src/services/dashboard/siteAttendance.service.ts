@@ -3,7 +3,7 @@
  * (GPS on) or punch location within a client's radius counts as presence at that site. Rows are one
  * per employee and site: first and last time seen, and the samples in between.
  */
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from '../../generated/prisma/client.js';
 import type { SiteAttendanceDTO, SiteAttendanceQuery, SiteVisitRow } from '@fieldops/shared';
 import { prisma } from '../../db.js';
 import type { AuthContext } from '../../middleware/auth.js';

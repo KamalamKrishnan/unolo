@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma } from '../../generated/prisma/client.js';
 import {
   TASK_ASSIGNEE_LABELS,
   TASK_FILE_FIELD_TYPES,

@@ -10,7 +10,7 @@
  * Mix: most clients are visible to everyone, some only to one team, a few only to the Marketing
  * Person login; a handful have no map position (so "Move to site" has something to skip).
  */
-import type { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '../src/generated/prisma/client.js';
 
 const MARK = 'DEMO-';
 const DEMO_NOTE = 'Demo area created by the development seed.';

@@ -1,4 +1,4 @@
-import type { Prisma, TaskTemplate } from '@prisma/client';
+import type { Prisma, TaskTemplate } from '../../generated/prisma/client.js';
 import type { TaskTemplateDTO, TaskTemplateSections, TaskTemplateSummaryDTO } from '@fieldops/shared';
 import { prisma } from '../../db.js';
 import { AppError, notFound } from '../../utils/errors.js';

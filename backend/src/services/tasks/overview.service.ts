@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma } from '../../generated/prisma/client.js';
 import { type TaskOverviewDTO, type TaskOverviewQuery, type TaskStatus, type TaskStatusCounts } from '@fieldops/shared';
 import { prisma } from '../../db.js';
 import type { AuthContext } from '../../middleware/auth.js';

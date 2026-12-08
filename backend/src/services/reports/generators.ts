@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from '../../generated/prisma/client.js';
 import {
   DAY_STATUS_LABELS,
   EXPENSE_LIVE_STATUSES,

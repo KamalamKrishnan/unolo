@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import jwt from 'jsonwebtoken';
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from '../generated/prisma/client.js';
 import { isPermission, type ChangePasswordInput, type LoginInput, type ModuleKey, type Permission, type ResetPasswordInput, type SessionDTO } from '@fieldops/shared';
 import { prisma } from '../db.js';
 import { env } from '../config/env.js';

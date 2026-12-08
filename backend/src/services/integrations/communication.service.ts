@@ -4,7 +4,7 @@
  * message is written to the server log and recorded as "logged"; otherwise it is recorded as "skipped".
  * Nothing is reported as sent.
  */
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from '../../generated/prisma/client.js';
 import {
   APP_EVENT_LABELS,
   type AppEvent,

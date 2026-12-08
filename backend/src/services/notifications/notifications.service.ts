@@ -2,7 +2,7 @@
  * Panel notifications (the bell). Events in the other modules call `deliver` after their change is saved;
  * each recipient gets one row. Delivery never breaks the action that caused it: failures are logged.
  */
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from '../../generated/prisma/client.js';
 import {
   hasPermission,
   NOTIFICATION_CATEGORIES,

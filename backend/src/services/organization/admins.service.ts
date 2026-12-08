@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from '../../generated/prisma/client.js';
 import type { z } from 'zod';
 import type { AdminDTO, AdminInput, Paginated, SaveAdminResult, adminListQuerySchema } from '@fieldops/shared';
 import { prisma } from '../../db.js';

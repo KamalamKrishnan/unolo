@@ -10,7 +10,7 @@
  *  - #5 switches GPS off for the last 15 minutes today · #7 never reports phone health (No Data)
  *  - #1 had bad location settings yesterday · #6 has bad app settings yesterday and today
  */
-import type { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '../src/generated/prisma/client.js';
 import { addDays, dateRange, dbDate, localDateKey, localDayBounds } from '../src/utils/dates.js';
 
 const TRACK_DAYS = 7;

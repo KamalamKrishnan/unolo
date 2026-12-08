@@ -22,7 +22,7 @@ All API settings are environment variables, validated at start-up (`backend/src/
 | Variable | Production value | Notes |
 |---|---|---|
 | `NODE_ENV` | `production` | Turns on the production checks below |
-| `DATABASE_URL` | `postgresql://…?schema=public&connection_limit=10` | `connection_limit` caps the Prisma pool per instance; keep the total under the server's `max_connections` |
+| `DATABASE_URL` | `postgresql://…?schema=public&connection_limit=10` | Read by the API (`src/db.ts`) and the Prisma CLI (`backend/prisma.config.ts`). `connection_limit` caps the pool per instance (default 10); keep the total under the server's `max_connections`. `connect_timeout`/`pool_timeout` (seconds, default 5) and `sslmode` are also honoured |
 | `JWT_ACCESS_SECRET` | 48 random bytes, base64url | ≥ 32 characters; placeholders are rejected. Rotating it signs everyone out at their next refresh |
 | `ACCESS_TOKEN_TTL_MIN` / `REFRESH_TOKEN_TTL_DAYS` | 15 / 7 | |
 | `APP_URL` | `https://…` | **Required**, must be https. Used in invite and reset links |
@@ -142,22 +142,53 @@ Operator duties: keep secrets in the platform's secret store (never in images or
 - Indexes cover every foreign key and the main filters (migration `20261208090522_production_indexes` added the remaining foreign-key indexes).
 - The web bundle is split per page (lazy routes); hashed assets are cached for a year by nginx.
 
-## 8. Dependency upgrade assessment (2026-12-08)
+## 8. Dependency upgrades
 
-Installed: Prisma **6.19.3**, Vite **5.4.21**, Vitest **2.1.9**, TypeScript 5.9, Node 24 (dev) / 22 (images).
+Installed: Prisma **7.10.1** (CLI, client, `@prisma/adapter-pg`; upgraded 2026-12-08, §8a), Vite **5.4.21**, Vitest **2.1.9**, TypeScript 5.9, Node 24 (dev) / 22 (images). Prisma 7 needs Node 20.19+ / 22.12+.
 
 | Upgrade | What it involves for this codebase | Decision |
 |---|---|---|
-| **Prisma 7** | Major release: the datasource URL and other settings move to a `prisma.config.ts`; the new `prisma-client` generator with an explicit output path replaces `prisma-client-js`; database access goes through a driver adapter (`@prisma/adapter-pg`) instead of the Rust engine; ESM-first. Affects `db.ts`, every `@prisma/client` import, `Prisma.*` error/type usage, the seed, both Dockerfiles and the test setup. | **Deferred.** Prisma 6.19 is supported and works. The change touches the data layer everywhere and must be verified by the full backend suite, which the owner has asked not to run at present. Plan below. |
+| **Prisma 7** | Major release: the datasource URL and other settings move to a `prisma.config.ts`; the new `prisma-client` generator with an explicit output path replaces `prisma-client-js`; database access goes through a driver adapter (`@prisma/adapter-pg`) instead of the Rust engine; ESM-first. Affects `db.ts`, every `@prisma/client` import, `Prisma.*` error/type usage, the seed, both Dockerfiles and the test setup. | **Done** (branch `stage-12-prisma7`, see §8a). |
 | **Vite 6** (Vite 7 is also out) | Vite 6 mostly changes internals (Environment API) and some defaults; Vite 7 needs Node 20.19+/22.12+. Our config is small (React plugin, dev/preview proxy). Vitest must move in step (Vitest 3 supports Vite 5 and 6). | **Deferred**, low risk but no functional gain now; do it together with Vitest 3 when suites can be run. |
 | **Vitest 3** | Changes to reporters, `workspace`/`projects` config, mocking and some matcher behaviour; our tests use plain `describe/it/expect`, `vi.fn`, `vi.stubGlobal`. | **Deferred**, together with Vite 6. |
 
-**Security audit (`npm audit --omit=dev`, 2026-12-08):** 4 high-severity advisories, all in the Prisma CLI's configuration loader (`deepmerge-ts` stack exhaustion on recursive objects, `effect` ReDoS) via `prisma` → `@prisma/config`. They run only at build/migrate time on our own trusted configuration, not in the running API, so the runtime exposure is nil. The fix requires a Prisma release outside the 6.x line, so it is folded into the Prisma upgrade below. No advisories in the runtime dependencies of the API or the web app.
+**Security audit (`npm audit --omit=dev`, 2026-12-08, before the upgrade):** 4 high-severity advisories, all in the Prisma CLI's configuration loader (`deepmerge-ts` stack exhaustion, `effect` ReDoS) via `prisma` → `@prisma/config`; build/migrate time only. **Resolved by the Prisma 7 upgrade (§8a):** Prisma 7.10.1 brings `deepmerge-ts` 8.0.2 (fixed in 8.0.0) and is itself outside the advisory's affected `prisma` range; `@prisma/config` 7.10.1 still pins `effect` 3.20.0, so the root `package.json` overrides it to the patched **3.22.6** (same 3.x line; `npm ls` shows it as "invalid" against the exact pin, which is expected for an override; `npm ci` accepts the lockfile). Remove the override once a Prisma release depends on `effect` ≥ 3.22.1.
 
 **How to upgrade later (one at a time, each on its own branch):**
 1. Vitest 3 + Vite 6: bump `vitest`, `vite`, `@vitejs/plugin-react` in all workspaces; fix config warnings; run `npm test`, `npm run build`, `npm run e2e`. Rollback: revert the commit and `npm ci`.
-2. Prisma 7: follow Prisma's upgrade guide; add `prisma.config.ts`, switch the generator and add the PostgreSQL driver adapter in `db.ts`; regenerate; run the backend suite against a migrated copy of production data; rebuild the API image. Rollback: revert the commit, `npm ci`, `prisma generate` (the schema and migrations stay compatible, so no database rollback is needed).
+2. ~~Prisma 7~~: done, §8a.
 Re-read each project's release notes at upgrade time; details above reflect the releases known on 2026-12-08.
+
+### 8a. Prisma 7 upgrade (2026-12-08)
+
+| | Before | After |
+|---|---|---|
+| Packages | `prisma` / `@prisma/client` 6.19.3 | `prisma` 7.10.1 (dev), `@prisma/client` 7.10.1, `@prisma/adapter-pg` 7.10.1 (+ `pg` 8.23) |
+| Generator | `prisma-client-js` into `node_modules/.prisma` | `prisma-client` into `backend/src/generated/prisma` (git-ignored; ESM, `.js` import extensions), compiled into `dist` with the API |
+| Imports | `from '@prisma/client'` | `from '<relative>/generated/prisma/client.js'` (same names: `PrismaClient`, `Prisma`, model types) |
+| Connection | Rust query engine, URL in `schema.prisma` | `PrismaPg` driver adapter in `backend/src/db.ts`; CLI URL in `backend/prisma.config.ts` |
+| CLI config / `.env` | read automatically | `backend/prisma.config.ts` (schema, migrations, seed, URL); loads `backend/.env` if present, never overriding real environment variables |
+| Seed | `package.json` → `prisma.seed` | `prisma.config.ts` → `migrations.seed`; `prisma migrate dev`/`reset` no longer seed or generate by themselves (`npm run db:migrate` runs `generate`; `npm run db:reset` runs the seed) |
+| Images | engine binary copied from `node_modules/.prisma`; `openssl` installed | no engine; generated client inside `backend/dist`; `openssl` no longer needed |
+
+**Unchanged:** `schema.prisma` models, relations, indexes and all 19 migrations (no new migration; `prisma migrate status` reports the database up to date). No data is touched by the upgrade.
+
+**`DATABASE_URL` compatibility:** `db.ts` reads the Prisma 6 parameters and maps them to the adapter: `connection_limit` → pool `max` (default 10), `connect_timeout`/`pool_timeout` → connect timeout (default 5 s), `schema` → adapter schema; idle connections close after 5 minutes. They are removed before the URL reaches `pg`; `sslmode` and other standard parameters pass through. With node-postgres, a server certificate that does not verify is now refused (Prisma 6 could be lenient): use `sslmode=verify-full` with a proper CA (`NODE_EXTRA_CA_CERTS`) for managed databases.
+
+**Behaviour notes:** unique-constraint errors from the adapter carry the constraint in `meta.driverAdapterError` instead of `meta.target`; the API's error handler reads both. The API never used the removed Prisma 6 features (`$use` middleware, metrics, engine settings).
+
+**Deploying this release (manual steps):**
+1. Build both images from this branch (`deploy/api.Dockerfile`, `deploy/web.Dockerfile`); the web image is unaffected by the upgrade.
+2. Back up the database (§5).
+3. Run the `migrate` target as usual: it applies nothing new (expected: "No pending migrations to apply") and confirms the Prisma 7 CLI reads the configuration.
+4. Restart `api`. Check `/api/v1/health` and the logs for `database pool error`.
+5. If `DATABASE_URL` uses TLS to a managed server, confirm the certificate verifies (see above) before switching traffic.
+
+**Local development after pulling this branch:** `npm install` (its `postinstall` runs `prisma generate`), or `npm run prisma:generate -w backend`. The API, tests and seed fail to compile until the client is generated.
+
+**Rollback:** redeploy the previous images (Prisma 6). The schema and migrations are identical, so no database rollback is needed. For local work: check out the previous branch, `npm ci`, then `npx prisma generate` in `backend`, and delete `backend/src/generated`.
+
+**Verification so far:** typecheck clean (backend incl. tests, seed and generated client); `prisma generate` and `prisma migrate status` work with the new config; a query through the adapter returns the existing data. **The test suites and E2E were not run** (owner's instruction); run `npm test -w backend` and `npm run e2e` before releasing.
 
 ## 9. Known limitations
 

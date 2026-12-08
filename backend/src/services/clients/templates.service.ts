@@ -2,7 +2,7 @@
  * Settings → Client Templates: named sets of extra client fields, visible to chosen teams (none = every
  * team), and mappings that say which field of one template fills which field of another.
  */
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from '../../generated/prisma/client.js';
 import {
   checkTemplateValues,
   type ClientTemplateDTO,

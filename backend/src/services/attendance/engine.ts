@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from '../../generated/prisma/client.js';
 import type { DayStatus, EmployeeRef, MusterCell } from '@fieldops/shared';
 import { prisma } from '../../db.js';
 import type { AuthContext } from '../../middleware/auth.js';

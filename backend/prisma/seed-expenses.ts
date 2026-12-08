@@ -11,7 +11,7 @@
  * unpaid, a few rejected or withdrawn. Amounts respect each category's per-claim and monthly limits.
  */
 import { createHash } from 'node:crypto';
-import type { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '../src/generated/prisma/client.js';
 import { distanceAmount, fromMinor, roundDiv, toMinor } from '@fieldops/shared';
 import { addDays, dbDate, localDateKey, zonedTimeToUtc } from '../src/utils/dates.js';
 import { sampleReceiptPdf } from '../src/services/expenses/sample-receipt.js';

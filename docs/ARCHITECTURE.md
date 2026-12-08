@@ -14,7 +14,7 @@
 | Icons | lucide-react | |
 | Backend | Node 20+ / Express / TypeScript | |
 | Validation | zod (in `packages/shared`) | One schema for client + server |
-| ORM / DB | Prisma + PostgreSQL 16 (Docker in dev) | |
+| ORM / DB | Prisma 7 + PostgreSQL 16 (Docker in dev) | Client generated into `backend/src/generated/prisma`; connects via `@prisma/adapter-pg` (`backend/src/db.ts`); CLI settings in `backend/prisma.config.ts` |
 | Auth | Access JWT (15m) + refresh token (7d, rotated with reuse detection, SHA-256 hashed in DB) in httpOnly cookies; passwords hashed with Node's built-in scrypt (OWASP parameters, runs off the event loop) | No native build step; bcrypt in pure JS blocked the event loop under concurrent logins |
 | RBAC | Role → permission set (`module:action`), checked by middleware; data scoping by reporting tree | |
 | Security | helmet, CORS allow-list, express-rate-limit on auth, zod on every input | |

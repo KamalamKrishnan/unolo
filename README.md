@@ -6,7 +6,7 @@ Field-force management panel: attendance, live location, tasks, orders, expenses
 All modules, the second-pass features, visual refinement and production preparation are built; see [docs/IMPLEMENTATION_PROGRESS.md](docs/IMPLEMENTATION_PROGRESS.md). **The test suites written since Stage 3 have not been run yet** (owner's instruction); run `npm test` and `npm run e2e` before a production release. Production deployment, backup/restore and rollback: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Requirements
-- Node.js 20 or newer (developed on 24), npm 10 or newer
+- Node.js 20.19+ or 22.12+ (Prisma 7; developed on 24), npm 10 or newer
 - Docker Desktop (local PostgreSQL 16)
 - About 8 GB RAM. The browser test suite needs a few GB free.
 

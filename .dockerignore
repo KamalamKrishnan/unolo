@@ -12,3 +12,4 @@ e2e
 docs
 **/*.log
 **/*.tsbuildinfo
+backend/src/generated

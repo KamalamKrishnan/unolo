@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { ZodError, type ZodType } from 'zod';
-import { Prisma } from '@prisma/client';
+import { Prisma } from '../generated/prisma/client.js';
 import type { ApiErrorBody } from '@fieldops/shared';
 import { env } from '../config/env.js';
 import { AppError, forbidden, notFound, validationError } from '../utils/errors.js';
@@ -123,7 +123,10 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
     body = { error: { code: err.code, message: err.message, fields: err.fields, requestId: String(req.id) } };
   } else if (err instanceof Prisma.PrismaClientKnownRequestError && ['P2002', 'P2003', 'P2025'].includes(err.code)) {
     // Database constraint hit that a service didn't pre-check (e.g. a race between two requests).
-    const target = String((err.meta as { target?: unknown } | undefined)?.target ?? '');
+    // Prisma 6 put the constraint in meta.target; with Prisma 7 driver adapters it is inside
+    // meta.driverAdapterError (constraint fields or index name), so fall back to the whole meta.
+    const meta = err.meta as { target?: unknown } | undefined;
+    const target = meta?.target !== undefined ? String(meta.target) : JSON.stringify(meta ?? {});
     status = err.code === 'P2025' ? 404 : 409;
     const field = /email/i.test(target) ? 'email' : /internalId/i.test(target) ? 'internalId' : /name/i.test(target) ? 'name' : undefined;
     body = {

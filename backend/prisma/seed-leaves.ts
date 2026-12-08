@@ -6,7 +6,7 @@
  * regenerates recent punches on each run: approved full-day leave has no punches, and
  * worked weekly offs claimed as comp off do.
  */
-import type { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '../src/generated/prisma/client.js';
 import { addDays, dbDate, keyOfDbDate, localDateKey, weekday, zonedTimeToUtc } from '../src/utils/dates.js';
 
 export async function seedLeaves(prisma: PrismaClient, companyId: string, tz: string, adminId: string, otherAdminId: string) {

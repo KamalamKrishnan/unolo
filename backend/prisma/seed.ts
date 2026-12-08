@@ -4,7 +4,7 @@
  *
  * Password for every seeded user comes from SEED_PASSWORD — never hard-coded.
  */
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../src/db.js';
 import { hashPassword } from '../src/utils/crypto.js';
 import { seedAttendance } from './seed-attendance.js';
 import { seedLeaves } from './seed-leaves.js';
@@ -16,7 +16,6 @@ import { seedExpenses } from './seed-expenses.js';
 import { seedTargets } from './seed-targets.js';
 import { DEFAULT_ROLE_PERMISSIONS, DEFAULT_ROLE_SCOPE, MODULES, ROLE_LABELS, type BuiltInRole } from '@fieldops/shared';
 
-const prisma = new PrismaClient();
 
 const COMPANY_NAME = 'Northwind Field Services';
 

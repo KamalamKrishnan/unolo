@@ -802,3 +802,11 @@ Assessed, **not performed**: Prisma 7, Vite 6, Vitest 3 (reasons and step-by-ste
 - Builds: typecheck clean; the API Docker image builds and, run with production settings against the local database, starts as a non-root user and passes `/api/v1/health`; startup is refused without https `CORS_ORIGINS`. The web image builds and was smoke-checked behind a stand-in API (SPA routes, caching, gzip, headers, proxy); see DEPLOYMENT.md §3a.
 - **Required tests have not been run** (owner's instruction since Stage 3; Stage 7 skipped). This is the one open acceptance item: run `npm test` and `npm run e2e` and fix failures before a production release.
 - No known critical or high-severity defects in the application code; known limitations are listed in DEPLOYMENT.md §9.
+
+## Prisma 7 upgrade (2026-12-08, branch `stage-12-prisma7`)
+- Prisma 6.19.3 → **7.10.1** (CLI, client, new `@prisma/adapter-pg`). Generator `prisma-client` into `backend/src/generated/prisma`; 43 imports moved from `@prisma/client` to the generated client; `src/db.ts` builds the client on the PostgreSQL driver adapter and maps the Prisma 6 URL parameters (`connection_limit`, timeouts, `schema`); new `backend/prisma.config.ts` (schema, migrations, seed, URL, `.env` loading); seed reuses the API's client; seed config removed from `package.json`; `db:migrate` now also generates, `db:reset` also seeds; `postinstall` generates the client.
+- Error handler reads the constraint from adapter-style P2002 errors as well.
+- Schema models, relations and the 19 migrations unchanged; no migration created; development data untouched.
+- Audit findings: `deepmerge-ts` fixed by the upgrade; `effect` overridden to 3.22.6 (root `package.json`) because `@prisma/config` pins 3.20.0.
+- API image: engine copy and `openssl` removed; generated client ships inside `dist`.
+- Checks: typecheck clean; `prisma generate` and `prisma migrate status` OK; one query through the adapter returned existing data. **Test suites not run** (owner's instruction). Details, deployment steps and rollback: DEPLOYMENT.md §8a.

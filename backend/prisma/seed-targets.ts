@@ -4,7 +4,7 @@
  * collections target for two teams; last month: order-count targets (so achieved and missed show).
  * Achievement is never seeded: it is computed from the seeded orders, payments and tasks.
  */
-import type { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '../src/generated/prisma/client.js';
 import { monthPeriod } from '@fieldops/shared';
 import { addDays, dbDate, localDateKey } from '../src/utils/dates.js';
 

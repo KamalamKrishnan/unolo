@@ -1,4 +1,4 @@
-import type { ExpenseCategory } from '@prisma/client';
+import type { ExpenseCategory } from '../../generated/prisma/client.js';
 import { API_KEY_MODULES, type ApiKeyDTO, type ApiKeyInput, type CreatedApiKey, type ExpenseCategoryDTO, type ExpenseCategoryInput, type ModuleKey, type SiteTypeDTO, type SiteTypeInput } from '@fieldops/shared';
 import { prisma } from '../../db.js';
 import { AppError, conflict, notFound } from '../../utils/errors.js';

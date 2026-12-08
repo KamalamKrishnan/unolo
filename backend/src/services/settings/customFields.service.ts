@@ -1,4 +1,4 @@
-import type { CustomField } from '@prisma/client';
+import type { CustomField } from '../../generated/prisma/client.js';
 import type { CustomFieldDTO, CustomFieldInput, CustomFieldType, CustomFieldValues } from '@fieldops/shared';
 import { prisma } from '../../db.js';
 import { AppError, conflict, notFound } from '../../utils/errors.js';
