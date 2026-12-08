@@ -34,6 +34,7 @@ import { iso, searchWords, sortOf, userNames } from '../clients/common.js';
 import { dec } from '../orders/products.service.js';
 import { getExpenseSettings } from './config.service.js';
 import { sampleReceiptPdf } from './sample-receipt.js';
+import { expenseDecided, expensePaid, expenseSubmitted } from '../notifications/events.js';
 
 export const EXPENSE_CSV_LIMIT = 10_000;
 const DAY_MS = 86_400_000;
@@ -347,7 +348,7 @@ async function submitAs(auth: AuthContext, emp: Claimant, input: ExpenseSubmitPa
   const c = await ctxFor(auth.companyId);
   const p = await prepare(auth, emp, input, c);
   const pendingWithId = await firstApprover(auth.companyId, emp, c.settings);
-  return prisma.$transaction(async (tx) => {
+  const id = await prisma.$transaction(async (tx) => {
     await checkMonthly(tx, emp, input, p);
     const claim = await tx.expenseClaim.create({
       data: {
@@ -368,6 +369,8 @@ async function submitAs(auth: AuthContext, emp: Claimant, input: ExpenseSubmitPa
     await linkAttachments(tx, emp, claim.id, input.attachmentIds);
     return claim.id;
   });
+  await expenseSubmitted(id, auth.apiKeyId ? null : auth.userId);
+  return id;
 }
 
 export async function submitOwnExpense(auth: AuthContext, input: ExpenseSubmitParsed) {
@@ -488,6 +491,7 @@ export async function decideExpense(auth: AuthContext, id: string, d: ExpenseDec
     if (n.count !== 1) throw conflict('This claim changed in the meantime. Refresh and try again.');
     await tx.expenseAction.create({ data: { claimId: id, action: d.decision, actorId: auth.userId, amount, comment: d.comment } });
   });
+  await expenseDecided(id, auth.userId);
   return getExpense(auth, id);
 }
 
@@ -503,6 +507,7 @@ export async function payExpense(auth: AuthContext, id: string, input: { paidOn:
     if (n.count !== 1) throw conflict('This claim changed in the meantime. Refresh and try again.');
     await tx.expenseAction.create({ data: { claimId: id, action: 'pay', actorId: auth.userId, amount: r.approved, comment: input.reference ? `Reference: ${input.reference}` : null } });
   });
+  await expensePaid(id, auth.userId);
   return detailDTO(auth, id, c);
 }
 

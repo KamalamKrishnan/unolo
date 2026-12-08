@@ -20,7 +20,8 @@
 | Security | helmet, CORS allow-list, express-rate-limit on auth, zod on every input | |
 | Files | Local disk `uploads/` in dev, S3-compatible adapter in prod | Logos, photos, attachments |
 | Exports | CSV (native) + XLSX (own writer, `backend/src/utils/xlsx.ts`) | Deviation (2026-12-07): exceljs was planned, but it has had no release since 2023 and pulls in old dependencies. The writer builds a single-sheet workbook with zlib: inline strings (no formulas, so no formula injection), number formats for dates, money and hours, a frozen header row and a filter |
-| Jobs | A one-minute interval in the API process | Deviation (2026-12-07): no node-cron dependency; schedules store their next run time, and the interval claims due runs with a conditional update, so several API processes never run the same occurrence twice. Scheduled reports; auto sign-out later |
+| Jobs | A one-minute interval in the API process | Deviation (2026-12-07): no node-cron dependency; schedules store their next run time, and the interval claims due runs with a conditional update, so several API processes never run the same occurrence twice. Scheduled reports; removing notifications older than 90 days (hourly); auto sign-out later |
+| Notifications | Rows in `UserNotification`, written after the action that caused them is saved | Added 2026-12-07. In-app only (no email/SMS provider). Delivery never fails the action: errors are logged. A unique `(userId, dedupeKey)` makes each event land once per person. The unread count is polled every 30 s (no WebSocket) |
 | Tests | Vitest + Supertest (API), Vitest + RTL (UI), Playwright (E2E) | |
 
 ## Repository layout (npm workspaces)

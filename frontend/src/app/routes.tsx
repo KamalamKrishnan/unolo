@@ -64,6 +64,7 @@ const ExpenseRequestsPage = lazy(() => import('@/pages/expenses/RequestsPage'));
 const DownloadReportsPage = lazy(() => import('@/pages/reports/DownloadReportsPage'));
 const ScheduledReportsPage = lazy(() => import('@/pages/reports/ScheduledReportsPage'));
 const CustomReportsPage = lazy(() => import('@/pages/reports/CustomReportsPage'));
+const NotificationsPage = lazy(() => import('@/pages/notifications/NotificationsPage'));
 
 const SCREENS: Record<string, () => ReactNode> = {
   '/': () => <DashboardOverviewPage />,
@@ -176,6 +177,7 @@ export const routes: RouteObject[] = [
       ...moduleRoutes,
       ...DETAIL_ROUTES,
       settingsRoutes,
+      { path: 'notifications', element: withSuspense(<NotificationsPage />) },
       { path: 'design-system', element: withSuspense(<DesignSystemPage />) },
       { path: '*', element: <NotFoundPage /> },
     ],

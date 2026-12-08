@@ -674,6 +674,26 @@ This development machine has 7.7 GB RAM with about 0.5 GB free during test runs.
   - Each failing spec was rerun on its own against the same API: Shell 14/14, Orders 14/14, Tasks 9/9, Attendance 10/11 and then 11/11. In the 10/11 run, the regularisation test (which had passed in the full run) timed out once, then passed when rerun alone. No code in those modules changed on this branch, apart from making Tasks helpers exportable for Reports.
   - Not reproduced when run on their own; most likely intermittent under memory pressure, but the Orders contrast hit and the Shell popover position were not investigated further. A clean full-suite run on a less loaded machine is still to be done.
 
+### Notifications: what was built
+- **Inbox:** a per-user `UserNotification` table (migration `20261207110438_notifications`, with CHECKs on category, non-empty title/key and in-app links) and `User.notificationMutes`. The existing employee-facing device `Notification` (compliance reminders) is unchanged.
+- **Events** (`backend/src/services/notifications/events.ts`), written after each change is saved and never failing it:
+  - leaves and comp off: submitted, forwarded (two-step policies), approved, rejected
+  - regularisation: submitted, approved, rejected
+  - expenses: submitted, forwarded by a manager, approved, rejected, paid
+  - orders: placed, approved, rejected, cancelled by someone else
+  - tasks: assigned to an employee (create, new assignee on edit, reassign)
+  - GPS/location problems reported by the phone (once per employee, day and problem)
+  - arrivals at and departures from "In-Out Notification" geofences, from uploaded GPS samples
+- **Rules:** a unique `(userId, dedupeKey)` stops duplicates; the actor is never notified; recipients must be active, able to view the category's module (module enabled) and not have muted it. Reading is limited to the caller's own rows and visible categories; API tokens are refused. Notifications older than 90 days are removed hourly.
+- **UI:** the bell (unread badge polled every 30 s, category chips with counts, grouped by Today / Yesterday / date, relative times, loading/empty/error states, mark read on open, Mark all as read, View all); the `/notifications` page (category and unread filters in the URL, load more, mark read/unread); the Edit Preferences dialog (per-category switches; says email/SMS are not configured). Expenses, Orders and Tasks pages open their drawer from `?open=<id>`, so links land on the record.
+- **Inferred:** recipients, the Orders and Tasks categories, texts, retention and polling. Not built: email/SMS/push delivery (no providers configured).
+
+### Notifications: verified
+- Backend `backend/test/notifications.test.ts` 17/17; frontend `frontend/src/components/notifications/notifications.test.tsx` 7/7; typecheck clean (backend, frontend); production build succeeds.
+- E2E `e2e/notifications.spec.ts` 3/3 on desktop, tablet and mobile (each viewport twice, no retries). `e2e/shell.spec.ts`: the popover test now checks the real popover (heading, category chips, View all) instead of the old placeholder's empty text; desktop 20/20, tablet 20/20.
+- **Known, not caused by this stage:** shell "every sidebar module navigates and highlights" fails on mobile; it fails identically on a build without the Stage 3 frontend changes.
+- **Not run:** the full backend/frontend/shared suites after the final changes (a backend run was stopped) and the full desktop E2E suite. From here on the user asked not to run test suites.
+
 ## Stage 7: Functional verification
 ## Stage 8: Visual refinement
 ## Stage 9: Production readiness

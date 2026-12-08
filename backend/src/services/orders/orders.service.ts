@@ -33,6 +33,7 @@ import { companyTz, employeeRef, employeeScope } from '../attendance/engine.js';
 import { iso, phoneOf, searchWords, sortOf, userNames } from '../clients/common.js';
 import { settingsForTeam } from './config.service.js';
 import { dec } from './products.service.js';
+import { orderDecided, orderPlaced } from '../notifications/events.js';
 
 export const ORDER_CSV_LIMIT = 10_000;
 /** Field events may be stamped a little ahead of the server clock (phone clock drift). */
@@ -345,7 +346,7 @@ export async function placeOrderAs(auth: AuthContext, emp: Placer, input: OrderP
   else if (compareMoney(collected, totals.total) > 0) errors.payments = `Collections can’t exceed the order total (${totals.total})`;
   if (Object.keys(errors).length) throw validationError(errors);
 
-  return prisma.$transaction(async (tx) => {
+  const id = await prisma.$transaction(async (tx) => {
     const [{ last }] = await tx.$queryRaw<[{ last: number }]>`
       INSERT INTO "OrderSequence" ("companyId", "last") VALUES (${auth.companyId}::uuid, 1)
       ON CONFLICT ("companyId") DO UPDATE SET "last" = "OrderSequence"."last" + 1
@@ -393,6 +394,8 @@ export async function placeOrderAs(auth: AuthContext, emp: Placer, input: OrderP
     });
     return order.id;
   });
+  await orderPlaced(id, auth.apiKeyId ? null : auth.userId);
+  return id;
 }
 
 async function ownEmployee(auth: AuthContext): Promise<Placer> {
@@ -451,6 +454,7 @@ export async function decideOrder(auth: AuthContext, id: string, d: OrderDecisio
     data: { status: d.decision === 'approve' ? 'approved' : 'rejected', remarks: d.remarks || null, decidedById: auth.userId, decidedAt: new Date() },
   });
   if (n.count !== 1) throw conflict('This order was already decided.');
+  await orderDecided(id, auth.userId);
   return getOrder(auth, id);
 }
 
@@ -460,6 +464,7 @@ export async function cancelOrder(auth: AuthContext, id: string, remarks?: strin
   if (!canCancel(auth, r)) throw forbidden(placedBy(auth, r) ? 'Approved orders can only be cancelled by an approver.' : 'You cannot cancel this order.');
   const n = await prisma.order.updateMany({ where: { id, status: r.status }, data: { status: 'cancelled', remarks: remarks || r.remarks, decidedById: auth.userId, decidedAt: new Date() } });
   if (n.count !== 1) throw conflict('This order changed in the meantime. Refresh and try again.');
+  if (!placedBy(auth, r)) await orderDecided(id, auth.userId);
   return getOrder(auth, id);
 }
 

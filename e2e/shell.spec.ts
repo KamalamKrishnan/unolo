@@ -68,7 +68,9 @@ test.describe('application shell', () => {
     await page.getByRole('button', { name: /Notifications/ }).click();
     const pop = page.getByRole('dialog', { name: 'Notifications' });
     await expect(pop).toBeVisible();
-    await expect(pop.getByText('No notifications')).toBeVisible();
+    await expect(pop.getByRole('heading', { name: 'Notifications' })).toBeVisible();
+    await expect(pop.getByRole('group', { name: 'Filter notifications by category' })).toBeVisible();
+    await expect(pop.getByRole('link', { name: 'View all notifications' })).toBeVisible();
     await expectInViewport(page, pop);
     await page.keyboard.press('Escape');
     await expect(pop).toBeHidden();

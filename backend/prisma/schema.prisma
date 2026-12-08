@@ -52,6 +52,7 @@ model Company {
   locationPings          LocationPing[]
   deviceReports          DeviceReport[]
   notifications          Notification[]
+  userNotifications      UserNotification[]
   tasks                  Task[]
   clients                Client[]
   sites                  Site[]
@@ -109,6 +110,8 @@ model User {
   internalId        String?   @db.VarChar(45)
   designationId     String?   @db.Uuid
   reportsToId       String?   @db.Uuid
+  /// Notification categories this user has turned off (see NOTIFICATION_CATEGORIES).
+  notificationMutes String[]  @default([])
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
   deletedAt         DateTime?
@@ -121,6 +124,7 @@ model User {
   managedEmployees    Employee[]           @relation("EmployeeManager")
   pendingExpenses     ExpenseClaim[]       @relation("ExpensePendingWith")
   reportSchedules     ReportSchedule[]
+  inbox               UserNotification[]
   /// Set when this login belongs to a field employee (Marketing Person).
   employee            Employee?            @relation("EmployeeLogin")
   refreshTokens       RefreshToken[]
@@ -764,6 +768,36 @@ model Notification {
   employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
 
   @@index([employeeId, createdAt])
+}
+
+/// A panel user's notification (the bell): one row per recipient, created by events in the other
+/// modules. Distinct from Notification, which is the field app's reminder inbox for employees.
+model UserNotification {
+  id        String    @id @default(uuid()) @db.Uuid
+  companyId String    @db.Uuid
+  userId    String    @db.Uuid
+  /// leaves | attendance | expense | geofence | gps | orders | tasks
+  category  String    @db.VarChar(20)
+  /// The event, e.g. leave.submitted
+  type      String    @db.VarChar(40)
+  title     String    @db.VarChar(160)
+  body      String    @db.VarChar(500)
+  /// In-app path of the related record or list
+  link      String    @db.VarChar(300)
+  entityId  String?   @db.Uuid
+  actorId   String?   @db.Uuid
+  /// Same event, same recipient: one notification (unique per user)
+  dedupeKey String    @db.VarChar(200)
+  createdAt DateTime  @default(now())
+  readAt    DateTime?
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, dedupeKey])
+  @@index([userId, createdAt])
+  @@index([userId, readAt])
+  @@index([createdAt])
 }
 
 /// A scheduled piece of field work. Assigned to an employee, or to a team (open until a member starts it).

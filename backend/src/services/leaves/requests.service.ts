@@ -16,6 +16,7 @@ import { badRequest, conflict, forbidden, notFound } from '../../utils/errors.js
 import { addDays, dbDate, keyOfDbDate, localDateKey } from '../../utils/dates.js';
 import { companyTz, employeeFilter, employeeRef, employeeScope, loadCalendar, scheduleFor } from '../attendance/engine.js';
 import { balancesFor, chargeableDays, cycleFor } from './balance.js';
+import { leaveDecided, leaveSubmitted } from '../notifications/events.js';
 
 /* ------------------------------------------------------------------ */
 /* Approval flow (shared by leave and comp-off requests)               */
@@ -228,6 +229,7 @@ export async function createLeaveRequest(auth: AuthContext, input: LeaveParsed) 
     data: { companyId: auth.companyId, employeeId: emp.id, leaveTypeId: input.leaveTypeId, fromDate: dbDate(input.fromDate), toDate: dbDate(input.toDate), session: input.session, days, reason: input.reason, submittedById: auth.userId },
     include: leaveInclude,
   });
+  await leaveSubmitted('leave', r.id, auth.userId);
   return (await leaveDTOs(auth, [r]))[0]!;
 }
 
@@ -241,6 +243,7 @@ export async function decideLeaveRequest(auth: AuthContext, id: string, d: Leave
     data: { ...next, remarks: d.remarks || null, decidedById: auth.userId, decidedAt: new Date() },
   });
   if (n.count !== 1) throw conflict('This request was already decided.');
+  await leaveDecided('leave', id, auth.userId);
   return (await leaveDTOs(auth, [await leaveRow(auth, id)]))[0]!;
 }
 
@@ -328,6 +331,7 @@ export async function createCompOff(auth: AuthContext, input: { employeeId?: str
     data: { companyId: auth.companyId, employeeId: emp.id, leaveTypeId: rule.leaveTypeId, workedDate: dbDate(input.workedDate), days: input.duration === 'full' ? 1 : 0.5, reason: input.reason, submittedById: auth.userId },
     include: compInclude,
   });
+  await leaveSubmitted('compoff', r.id, auth.userId);
   return (await compDTOs(auth, [r]))[0]!;
 }
 
@@ -340,6 +344,7 @@ export async function decideCompOff(auth: AuthContext, id: string, d: LeaveDecis
   const creditedOn = next.status === 'approved' ? dbDate(await todayFor(auth.companyId)) : null;
   const n = await prisma.compOffRequest.updateMany({ where: { id, status: 'pending', stage: r.stage }, data: { ...next, creditedOn, remarks: d.remarks || null, decidedById: auth.userId, decidedAt: new Date() } });
   if (n.count !== 1) throw conflict('This request was already decided.');
+  await leaveDecided('compoff', id, auth.userId);
   return (await compDTOs(auth, [await compRow(auth, id)]))[0]!;
 }
 

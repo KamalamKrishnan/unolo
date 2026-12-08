@@ -590,3 +590,36 @@ Unavailable reports carry an `unavailable` reason and are refused with 400: no f
 **Inferred:** the column sets of every report (the reference showed only card titles), the Expenses and Leaves groups, the Geofence In/Out rules (a visit runs from the first to the last GPS sample inside a geofence, and ends at a sample outside, a tracking gap longer than the timeline's gap, or the end of the day), sharing custom reports across the company, and running schedules with the owner's access.
 
 **Not built:** Photos Archive (photos are not stored yet), Targets (module not built), the reference "VASA" card (meaning unknown), email delivery of schedules.
+
+## Notifications
+
+The signed-in user's own in-app notifications (the bell). Every endpoint needs only a session and works on the caller's rows and nobody else's: another user's notification id gives 404. API tokens are refused (403). A notification is shown only while its category's module is enabled and the caller's role can view it (`leaves` → `leaves:view`, `attendance` → `attendance:view`, `expense` → `expenses:view`, `geofence` and `gps` → `dashboard:view`, `orders` → `orders:view`, `tasks` → `tasks:view`); hidden ones are not counted either. Notifications older than 90 days are removed. Nothing is sent by email or SMS.
+
+| Endpoint | Rules |
+|---|---|
+| `GET /notifications?category&unread&before&limit` | Newest first. `limit` 1–50 (default 20); `unread=true` for unread only; `before` is the previous page's `nextCursor`. Returns `{ data, nextCursor, unread, categories }`: each item has `id, category, type, title, body, link` (an in-app path), `actor` (who caused it), `createdAt`, `readAt`; `unread` is `{ total, byCategory }`; `categories` are the ones the caller can receive. A malformed cursor gives 400 |
+| `GET /notifications/unread-count` | `{ total, byCategory }` |
+| `POST /notifications/:id/read` `{ read: boolean }` | Marks one read or unread; returns the new counts |
+| `POST /notifications/read-all` `{ category? }` | Marks all (or one category's) unread notifications read; returns `{ updated, unread }` |
+| `GET /notifications/preferences`, `PUT /notifications/preferences` `{ muted: [category] }` | Categories the user doesn't want new notifications for (each once). Muting stops delivery; existing notifications stay |
+
+**Events** (written after the change is saved; a failure is logged and never fails the request; each event reaches a person once, keyed by `dedupeKey`; the person who acted is never notified):
+
+| Category | `type` | Who |
+|---|---|---|
+| leaves | `leave.submitted`, `compoff.submitted` | The reporting manager if they can approve leaves (and the policy isn't admin-only), otherwise all-scope users with `leaves:approve` |
+| | `leave.forwarded`, `compoff.forwarded` | Two-step policies, after the manager approves: all-scope users with `leaves:approve` |
+| | `leave.approved/rejected`, `compoff.approved/rejected` | The employee and whoever submitted it for them |
+| attendance | `regularisation.submitted` | The reporting manager if they have `attendance:approve`, otherwise all-scope approvers |
+| | `regularisation.approved/rejected` | The employee and the submitter |
+| expense | `expense.submitted`, `expense.forwarded` | The claim's named approver (`pendingWith`), otherwise all-scope users with `expenses:approve` |
+| | `expense.approved/rejected/paid` | The employee |
+| orders | `order.placed` | All-scope users with `orders:approve` and the reporting manager if they have it |
+| | `order.approved/rejected/cancelled` | The employee (cancelled: only when someone else cancelled it) |
+| tasks | `task.assigned` | The employee a task is assigned to (create, edit with a new assignee, reassign); not for team tasks |
+| gps | `gps.gps_off`, `gps.location_permission`, `gps.precise_location_off` | All-scope users with `dashboard:view` and the reporting manager if they have it; once per employee, day and problem |
+| geofence | `geofence.entered`, `geofence.exited` | As GPS. Computed from uploaded GPS samples against "In-Out Notification" geofences; the state before a batch comes from the last stored sample (outside if none). Samples uploaded out of order after later ones are not re-evaluated |
+
+Recipients must also be active users of the company who can view the category's module and haven't muted it.
+
+**Inferred:** the recipients above, the Orders and Tasks categories, the texts, retention, and polling every 30 s.

@@ -8,6 +8,7 @@ import { ReassignModal, RescheduleModal, TaskFormModal } from '@/components/task
 import { TaskDrawer } from '@/components/tasks/TaskDrawer';
 import { Can, usePermissions } from '@/hooks/usePermission';
 import { useListState } from '@/hooks/useListState';
+import { useOpenParam } from '@/hooks/useOpenParam';
 import { ApiError } from '@/services/api';
 import { downloadTasksCsv, useDeleteTasks, useTaskOptions, useTasks } from '@/services/tasks';
 
@@ -29,7 +30,7 @@ export default function TasksManagementPage() {
   const remove = useDeleteTasks();
 
   const [selection, setSelection] = useState<Record<string, boolean>>({});
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useOpenParam();
   const [form, setForm] = useState<{ task: TaskDetailDTO | null } | null>(null);
   const [bulk, setBulk] = useState<{ action: 'reschedule' | 'reassign' | 'delete'; ids: string[] } | null>(null);
   const [exporting, setExporting] = useState(false);

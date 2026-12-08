@@ -8,6 +8,7 @@ import { dayLabel, ExpenseStatusBadge, km, OverdueBadge } from '@/components/exp
 import { ExpenseDrawer, SimulateExpenseModal } from '@/components/expenses/ExpenseDrawer';
 import { Can, usePermissions } from '@/hooks/usePermission';
 import { useListState } from '@/hooks/useListState';
+import { useOpenParam } from '@/hooks/useOpenParam';
 import { ApiError } from '@/services/api';
 import { downloadExpensesCsv, useExpenseConfig, useExpenseOptions, useExpenses } from '@/services/expenses';
 
@@ -29,7 +30,7 @@ export default function ExpenseRequestsPage() {
   const config = useExpenseConfig();
 
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useOpenParam();
   const [simulating, setSimulating] = useState(false);
   const [exporting, setExporting] = useState(false);
 

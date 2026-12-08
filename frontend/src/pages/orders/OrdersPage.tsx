@@ -7,6 +7,7 @@ import { OrderStatusBadge, stamp, useMoney } from '@/components/orders';
 import { OrderDrawer, SimulateOrderModal } from '@/components/orders/OrderDrawer';
 import { Can, usePermissions } from '@/hooks/usePermission';
 import { useListState } from '@/hooks/useListState';
+import { useOpenParam } from '@/hooks/useOpenParam';
 import { ApiError } from '@/services/api';
 import { downloadOrdersCsv, downloadOrderSkusCsv, useOrderConfig, useOrderOptions, useOrders, useOrderSkus } from '@/services/orders';
 
@@ -31,7 +32,7 @@ export default function OrdersPage() {
   const config = useOrderConfig();
 
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useOpenParam();
   const [simulating, setSimulating] = useState(false);
   const [exporting, setExporting] = useState(false);
 

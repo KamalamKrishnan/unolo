@@ -29,6 +29,7 @@ import { localDayBounds, localDateKey, localTime, minutesBetween, zonedTimeToUtc
 import { toCsv } from '../../utils/csv.js';
 import { companyTz, employeeRef, employeeScope } from '../attendance/engine.js';
 import { moment } from '../dashboard/live.service.js';
+import { tasksAssigned } from '../notifications/events.js';
 
 /** Upper bound for one CSV export. */
 export const TASK_CSV_LIMIT = 10_000;
@@ -277,6 +278,7 @@ export async function createTask(auth: AuthContext, input: TaskInputParsed, sour
       include: taskInclude,
     }),
   );
+  await tasksAssigned([row.id], auth.userId);
   return detailDTO(row, tz);
 }
 
@@ -313,6 +315,7 @@ export async function updateTask(auth: AuthContext, id: string, input: TaskInput
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2025') throw conflict(STARTED);
     throw e;
   });
+  if (row.employeeId !== current.employeeId) await tasksAssigned([row.id], auth.userId);
   return detailDTO(row, tz);
 }
 
@@ -346,6 +349,7 @@ export async function reassignTasks(auth: AuthContext, input: TaskReassignInput)
     where: { id: { in: targets.map((t) => t.id) }, status: 'not_started' },
     data: { assigneeType: input.assigneeType ?? 'employee', employeeId: who.employeeId, teamId: who.teamId, updatedById: auth.userId },
   });
+  if (who.employeeId) await tasksAssigned(targets.map((t) => t.id), auth.userId);
   return { updated: count, skipped: input.ids.length - count };
 }
 

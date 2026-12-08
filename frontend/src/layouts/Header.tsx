@@ -1,54 +1,10 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, CreditCard, LifeBuoy, LogOut, Menu, Settings, UserRound } from 'lucide-react';
-import { cn } from '@/lib/cn';
+import { CreditCard, LifeBuoy, LogOut, Menu, Settings, UserRound } from 'lucide-react';
 import { useAuth, useSession } from '@/contexts/SessionContext';
 import { usePermissions } from '@/hooks/usePermission';
-import { Avatar, Badge, Button, Drawer, EmptyState, IconButton, Popover, Tooltip, useToast } from '@/components/ui';
-
-const NOTIFICATION_CATEGORIES = ['Leaves', 'Attendance', 'Expense', 'Geofence', 'GPS'] as const;
-
-function NotificationsPopover() {
-  const [category, setCategory] = useState<(typeof NOTIFICATION_CATEGORIES)[number] | 'All'>('All');
-  // Stage 3: no notification source exists yet, so the list is genuinely empty.
-  const unread = 0;
-  return (
-    <Popover
-      align="end"
-      ariaLabel="Notifications"
-      className="w-[min(380px,calc(100vw-16px))] p-0"
-      trigger={<IconButton label={`Notifications, ${unread} unread`} icon={<Bell />} badge={unread} />}
-    >
-      <div className="flex items-center justify-between border-b border-line-subtle px-4 py-3">
-        <h2 className="text-base font-medium">Notifications</h2>
-        <Tooltip content="Notification preferences arrive with Settings in Stage 5">
-          <span>
-            <Button variant="link" size="sm" disabled>
-              Edit Preferences
-            </Button>
-          </span>
-        </Tooltip>
-      </div>
-      <div role="group" aria-label="Filter notifications by category" className="flex flex-wrap gap-2 px-4 py-3">
-        {(['All', ...NOTIFICATION_CATEGORIES] as const).map((c) => (
-          <button
-            key={c}
-            type="button"
-            aria-pressed={category === c}
-            onClick={() => setCategory(c)}
-            className={cn(
-              'h-7 rounded-full border px-3 text-xs transition-colors',
-              category === c ? 'border-primary bg-primary/10 text-info-ink' : 'border-line-input text-ink hover:bg-gray-50',
-            )}
-          >
-            {c}
-          </button>
-        ))}
-      </div>
-      <EmptyState compact title="No notifications" description="Leave, attendance and expense updates will appear here." className="pb-8" />
-    </Popover>
-  );
-}
+import { NotificationsPopover } from '@/components/notifications';
+import { Avatar, Badge, Drawer, IconButton, useToast } from '@/components/ui';
 
 function AccountDrawer({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const { session } = useSession();

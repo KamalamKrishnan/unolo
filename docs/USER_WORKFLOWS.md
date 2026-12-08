@@ -62,6 +62,12 @@ Steps marked (I) are interpreted — the reference UI was seen but the action wa
 2. Schedule Reports → Add → report (or a custom report), filters, frequency and time, period covered, format → the schedule runs as you; Run Now or wait, then Run history → Download (I). No recipients: email delivery isn't configured, so files stay in the run history for 30 days.
 3. Custom Reports → Add folder → Create Report → based on a report, choose and order columns, filters, default period, format → Create; later Download (choose the period), Move, Edit or Delete (I).
 
+## W9a. Notifications
+1. A Marketing Person applies for leave → their reporting manager's bell shows an unread count → open it → "Leave request from …" under Today → click → Leave Requests filtered to that employee; the notification is now read (I).
+2. The manager approves → the employee's bell shows "Leave request approved" → Notifications page → Mark as read / Mark as unread; Mark all as read (per category or all) (I).
+3. Bell → Edit Preferences → turn a category off → Save: no new notifications of that kind arrive; existing ones stay (I).
+4. Also raised: comp off and regularisation requests and decisions, expense claims (submitted, forwarded by a manager, approved, rejected, paid), orders (placed, approved, rejected, cancelled by someone else), tasks assigned to an employee, GPS/location problems from the phone (once per employee, day and problem), and arrivals at / departures from "In-Out Notification" geofences (I).
+
 ## W10. Account & platform settings
 1. Settings → Account → change timezone/currency → auto-save toast (I); upload logo; Change Password modal.
 2. Settings → Modules → toggle a module → its sidebar item hides/shows.

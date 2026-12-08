@@ -5,6 +5,7 @@ import type { AuthContext } from '../../middleware/auth.js';
 import { badRequest, conflict, forbidden, notFound } from '../../utils/errors.js';
 import { dbDate, keyOfDbDate, localDateKey } from '../../utils/dates.js';
 import { companyTz, employeeFilter, employeeRef, employeeScope } from './engine.js';
+import { regularisationDecided, regularisationSubmitted } from '../notifications/events.js';
 
 /** How far back a regularisation may be requested. */
 export const REGULARISATION_WINDOW_DAYS = 60;
@@ -110,6 +111,7 @@ export async function createRequest(auth: AuthContext, input: CreateParsed) {
     data: { companyId: auth.companyId, employeeId, date: dbDate(input.date), session: input.session, inTime: input.inTime, outTime: input.outTime, reason: input.reason, submittedById: auth.userId },
     include,
   });
+  await regularisationSubmitted(r.id, auth.userId);
   return (await toDTOs(auth, [r]))[0]!;
 }
 
@@ -130,6 +132,7 @@ export async function decideRequest(auth: AuthContext, id: string, d: Regularisa
       await tx.attendanceOverride.upsert({ where: { employeeId_date: { employeeId: r.employeeId, date: r.date } }, update: data, create: { employeeId: r.employeeId, date: r.date, ...data } });
     }
   });
+  await regularisationDecided(id, auth.userId);
   return (await toDTOs(auth, [await getRow(auth, id)]))[0]!;
 }
 

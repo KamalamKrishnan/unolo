@@ -14,6 +14,7 @@ import { clients } from './clients.js';
 import { ordersRouter } from './orders.js';
 import { expensesRouter } from './expenses.js';
 import { reportsRouter } from './reports.js';
+import { notificationsRouter } from './notifications.js';
 
 export const api = Router();
 
@@ -60,3 +61,4 @@ api.use(clients);
 api.use(ordersRouter);
 api.use(expensesRouter);
 api.use(reportsRouter);
+api.use(notificationsRouter);

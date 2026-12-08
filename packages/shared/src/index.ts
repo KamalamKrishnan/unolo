@@ -10,3 +10,4 @@ export * from './clients.js';
 export * from './orders.js';
 export * from './expenses.js';
 export * from './reports.js';
+export * from './notifications.js';

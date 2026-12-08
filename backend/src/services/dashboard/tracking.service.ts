@@ -11,6 +11,7 @@ import { dbDate, localDateKey } from '../../utils/dates.js';
 import { badRequest, forbidden, notFound } from '../../utils/errors.js';
 import { companyTz, employeeScope } from '../attendance/engine.js';
 import { deviceDTO } from './timeline.service.js';
+import { geofenceCrossings, locationIssues } from '../notifications/events.js';
 
 async function targetEmployee(auth: AuthContext, employeeId: string | undefined) {
   const select = { id: true, userId: true, active: true } as const;
@@ -47,6 +48,7 @@ export async function uploadPings(auth: AuthContext, input: z.output<typeof loca
         skipDuplicates: true,
       })
     : { count: 0 };
+  if (count) await geofenceCrossings(auth.companyId, emp.id, await companyTz(auth.companyId), valid.map((p) => ({ recordedAt: new Date(p.recordedAt), lat: p.lat, lng: p.lng, gpsOn: p.gpsOn ?? true })));
   // rejected: in the future or older than the window; duplicates: already stored (offline re-sends).
   return { accepted: count, duplicates: valid.length - count, rejected: input.pings.length - valid.length };
 }
@@ -82,6 +84,7 @@ export async function reportDevice(auth: AuthContext, input: z.output<typeof dev
       ? tx.deviceReport.update({ where: { id: prev.id }, data })
       : tx.deviceReport.create({ data: { companyId: auth.companyId, employeeId: emp.id, date, ...data } });
   });
+  await locationIssues(emp.id, localDateKey(at, tz), issues);
   return deviceDTO(saved);
 }
 
