@@ -27,7 +27,7 @@ export default function NotificationsPage() {
   const unreadInView = category === 'all' ? (unread.data?.total ?? 0) : (unread.data?.byCategory[category] ?? 0);
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-3 p-2 sm:p-4">
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-2 p-2">
       <PageHeader
         title="Notifications"
         subtitle="Requests, approvals and alerts for you"

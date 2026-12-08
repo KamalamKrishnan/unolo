@@ -72,7 +72,7 @@ export default function SiteAttendancePage() {
       { id: 'first', header: 'First Seen', enableSorting: false, cell: ({ row }) => <span className="tabular-nums">{time12(row.original.firstSeen)}</span> },
       { id: 'last', header: 'Last Seen', enableSorting: false, cell: ({ row }) => <span className="tabular-nums">{time12(row.original.lastSeen)}</span> },
       { id: 'minutes', header: 'Time at Site', enableSorting: false, cell: ({ row }) => <span className="tabular-nums">{minutesLabel(row.original.minutes)}</span> },
-      { id: 'samples', header: 'Location Samples', enableSorting: false, cell: ({ row }) => <span className="tabular-nums">{row.original.samples}</span> },
+      { id: 'samples', header: 'Samples', enableSorting: false, cell: ({ row }) => <span className="tabular-nums">{row.original.samples}</span> },
     ],
     [],
   );

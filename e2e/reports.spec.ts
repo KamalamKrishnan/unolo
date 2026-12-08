@@ -107,7 +107,7 @@ test.describe('reports (admin)', () => {
     // Reports without reliable data say so instead of producing a file.
     const photos = await get(`report=photos-archive&from=${t}&to=${t}&format=csv`);
     expect(photos.status()).toBeGreaterThanOrEqual(400);
-    expect(JSON.stringify(await photos.json())).toContain('Photos are not stored yet');
+    expect(JSON.stringify(await photos.json())).toContain('archive download (photos bundled by task) is not built yet');
   });
 
   test('custom reports: folder, chosen columns in order, download, move and delete', async ({ page }, info) => {

@@ -86,7 +86,7 @@ describe('DownloadReportsPage', () => {
     expect(within(attendance).getByRole('button', { name: /^Summary/ })).toBeEnabled();
     const photos = screen.getByRole('button', { name: /Photos Archive/ });
     expect(photos).toBeDisabled();
-    expect(photos).toHaveAccessibleDescription(/Not available yet\. Photos are not stored yet/);
+    expect(photos).toHaveAccessibleDescription(/Not available yet\. Task photos are stored, but the archive download/);
     expect(screen.getByRole('button', { name: /Targets/ })).toBeEnabled();
   });
 

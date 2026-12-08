@@ -42,11 +42,11 @@ export function LiveToolbar({ title, filters, data, fetching, onRefresh, now }: 
   const { f, counts, set, active } = filters;
   return (
     <div className="flex flex-col gap-2 rounded-card border border-line bg-white px-4 py-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <h1 className="text-lg font-medium">
           {title} <span className="tabular-nums">({counts.all})</span>
         </h1>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           <SegmentedControl<StateFilter>
             ariaLabel="Punch status"
             size="sm"

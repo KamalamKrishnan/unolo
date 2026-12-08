@@ -754,5 +754,25 @@ This development machine has 7.7 GB RAM with about 0.5 GB free during test runs.
 - **Not run:** no test suites and no E2E, per the user's instruction (2026-12-08). The migration is applied to the development database only.
 
 ## Stage 7: Functional verification
-## Stage 8: Visual refinement
+
+**Skipped by the owner's decision (2026-12-08).** The plan's Stage 7 is running every suite (backend, frontend, shared, Playwright desktop/tablet/mobile); the owner chose to keep the no-suite-runs instruction and move to Stage 8. The tests written in Stages 1–6 have therefore **not been run**; failures may surface when they are.
+
+## Stage 8: Visual refinement (2026-12-08, branch `stage-10-visual`)
+
+### Method
+- Static review: colours use the design tokens or the neutral grey scale the core components already use; every module page uses the shared toolbar/card/table patterns (Organization pages inline the same toolbar markup).
+- A one-off Playwright script (not the test suite) against the development stack signed in as the seeded admin: every route (60) at 1440×900, 820×1180 and Pixel 7, recording page/content horizontal overflow, console errors, page errors and 5xx responses, with a screenshot per page; plus the new drawers and modals (Add Route, New PJP, CSV import, New Announcement, product form, New Task) at desktop and mobile. Screenshots were reviewed by eye for the Stage 1–6 pages.
+
+### Fixed
+- **Mobile overflow** on Attendance → Overview, Dashboard → Card View and Live Location: filter rows (segmented status control) could not shrink below their content; the wrappers (`CardHeader` actions, `LiveToolbar`, attendance overview) now shrink and the control scrolls.
+- **Empty and error states in wide tables** (every `DataTable` on phones): the message was centred across the full scrollable table width and pushed off-screen; it now stays in the visible width.
+- **Hierarchy:** admins showed their role twice ("(Admin)" and an Admin tag); the role is now shown once, as the tag.
+- **Site Attendance:** a truncated column header ("Location Samples" → "Samples").
+- **Notifications page** used a wider page margin than every other page; aligned to the 8px gutter.
+- **Photos Archive** report card said photos are not stored; reworded (task photos are stored since Stage 6, the archive download is not built). Test expectations updated to match.
+
+### Result
+- After the fixes: no horizontal overflow, console errors, page errors or 5xx responses on any of the 60 routes at the three viewports, and no dialog overflow.
+- Not done: pixel comparison against the reference screenshots (kept outside the repository); hover/focus states and every dialog of Stages 1–5 were not individually exercised.
+
 ## Stage 9: Production readiness

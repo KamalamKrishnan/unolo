@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   flexRender,
   getCoreRowModel,
@@ -67,6 +67,23 @@ export interface DataTableProps<T> {
  * Handles sorting, selection, pagination, column visibility, loading/empty/error states.
  * Wide tables scroll horizontally inside their container, never the page.
  */
+/**
+ * Width of the visible part of a horizontally scrolling element, so full-row messages (empty, error)
+ * can stay in view instead of centring across a table wider than the screen.
+ */
+function useVisibleWidth() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState<number | undefined>();
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return { ref, width };
+}
+
 export function DataTable<T>({
   columns,
   data,
@@ -92,6 +109,7 @@ export function DataTable<T>({
   className,
   maxHeight,
 }: DataTableProps<T>) {
+  const visible = useVisibleWidth();
   const [innerSorting, setInnerSorting] = useState<SortingState>([]);
   const [innerSelection, setInnerSelection] = useState<RowSelectionState>({});
   const [visibility, setVisibility] = useState<VisibilityState>({});
@@ -205,7 +223,7 @@ export function DataTable<T>({
         </div>
       )}
 
-      <div role="region" aria-label={`${caption} (scrollable)`} tabIndex={0} className="scrollbar-thin relative min-w-0 overflow-auto" style={{ maxHeight }}>
+      <div ref={visible.ref} role="region" aria-label={`${caption} (scrollable)`} tabIndex={0} className="scrollbar-thin relative min-w-0 overflow-auto" style={{ maxHeight }}>
         <table aria-busy={loading || refreshing || undefined} className={cn('w-full border-collapse text-left transition-opacity', refreshing && !loading && 'opacity-60')}>
           <caption className="sr-only">{caption}</caption>
           <thead className="sticky top-0 z-10 bg-white">
@@ -264,13 +282,17 @@ export function DataTable<T>({
             ) : error ? (
               <tr>
                 <td colSpan={visibleColCount}>
-                  <ErrorState compact onRetry={onRetry} description={error instanceof Error ? error.message : undefined} />
+                  <div className="sticky left-0" style={{ width: visible.width }}>
+                    <ErrorState compact onRetry={onRetry} description={error instanceof Error ? error.message : undefined} />
+                  </div>
                 </td>
               </tr>
             ) : rows.length === 0 ? (
               <tr>
                 <td colSpan={visibleColCount}>
-                  <EmptyState compact title={emptyTitle} description={emptyDescription} action={emptyAction} />
+                  <div className="sticky left-0" style={{ width: visible.width }}>
+                    <EmptyState compact title={emptyTitle} description={emptyDescription} action={emptyAction} />
+                  </div>
                 </td>
               </tr>
             ) : (

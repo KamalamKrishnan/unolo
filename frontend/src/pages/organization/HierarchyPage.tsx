@@ -74,11 +74,11 @@ export default function HierarchyPage() {
               <Avatar name={n.name} size="sm" />
               <span className="min-w-0">
                 <span className="block truncate text-sm font-medium">
-                  {n.name} {n.sub && <span className="font-normal text-ink-muted">({n.sub})</span>}
+                  {n.name} {n.kind === 'employee' && n.sub && <span className="font-normal text-ink-muted">({n.sub})</span>}
                 </span>
                 <span className="block truncate text-xs text-ink-muted">{[n.designation, n.team].filter(Boolean).join(' · ') || '—'}</span>
               </span>
-              {n.kind === 'admin' && <Tag>Admin</Tag>}
+              {n.kind === 'admin' && <Tag>{n.sub ?? 'Admin'}</Tag>}
               {hasKids && (
                 <span className="ml-auto whitespace-nowrap text-xs tabular-nums text-ink-muted">
                   {n.children.length} direct · {n.total} total

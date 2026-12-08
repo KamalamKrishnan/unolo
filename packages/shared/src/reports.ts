@@ -255,7 +255,7 @@ export const REPORTS: readonly ReportDef[] = [
     dateMode: 'range',
     maxDays: 31,
     columns: [],
-    unavailable: 'Photos are not stored yet. This report becomes available with file storage (photo fields in task forms).',
+    unavailable: 'Task photos are stored, but the archive download (photos bundled by task) is not built yet.',
   },
   {
     key: 'orders',

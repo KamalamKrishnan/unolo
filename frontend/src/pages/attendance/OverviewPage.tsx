@@ -137,7 +137,7 @@ export default function AttendanceOverviewPage() {
         <CardHeader
           title={`Employees (${d.liveStatus.length})`}
           actions={
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
               <SegmentedControl<LiveFilter>
                 ariaLabel="Punch status"
                 size="sm"
