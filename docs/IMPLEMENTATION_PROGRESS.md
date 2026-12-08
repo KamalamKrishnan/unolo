@@ -716,6 +716,24 @@ This development machine has 7.7 GB RAM with about 0.5 GB free during test runs.
 - Updated: the Reports tests now expect the Targets report to be enabled (`backend/test/reports.test.ts`, `frontend/src/components/reports/reports.test.tsx`, `e2e/reports.spec.ts`).
 - **Not run:** no test suites were run, per the user's instruction (2026-12-08). The seed was not re-run on the development database.
 
+### Settings (remaining pages): what was built
+- **Attendance Rules, Location Tracking, Odometer** (per team, like Orders): one table per section, defaults when a team has none, team picker, Save/Discard, Copy Team Settings; validated by the shared schemas and DB CHECKs.
+  - Enforced on the server: location required and restriction-geofence-only punches, no early punch out (scheduled shift end), automatic punch out (job every 15 min; OUT with source `auto`, labelled "Auto punch-out"), tracking off refuses location samples.
+  - Delivered to the field app by `GET /tracking/config`: recording interval, minimum movement, only while punched in, and every odometer option. The panel does not record odometer readings.
+- **Compliance:** bad-days limit (1–30, default 3); Dashboard → Compliance gains a Bad Days column, Flagged badge and count.
+- **Client Templates:** templates with fields and team visibility, mappings between templates; the client form has a Template section with the fields, server-side validation, and Convert template through a mapping.
+- **Communication Rules:** rules per event, recipient, teams; email only. No mail provider: the development transport logs the message ("Logged (dev)"), otherwise "Not sent: email delivery is not configured". Delivery Log tab. SMS/WhatsApp shown as not configured and rejected by the API.
+- **Integrations:** connector catalogue shown as Not configured (Connect disabled). Webhooks: create (secret shown once), edit, switch off, rotate secret, test, delete; HMAC-SHA256 signed POSTs, 5 s timeout, 5 attempts with back-off, SSRF checks in production. Logs tab with status filter, search and replay.
+- **Event bus:** `publish()` from the notification events feeds webhooks and communication rules.
+- **Database:** migration `20261208061401_settings_integrations` (3 team settings tables, `Company.complianceBadDaysLimit`, `ClientTemplate`, `ClientTemplateMapping`, `Client.templateId/templateValues`, `Webhook`, `IntegrationLog`, `CommunicationRule`, `CommunicationLog`) with CHECKs on every range and enum.
+- **Inferred:** the individual options of the Attendance, Location Tracking and Odometer pages, template field types, the convert flow, the compliance threshold's meaning, and the communication rule form.
+- **Not built:** SMS/WhatsApp delivery, real email delivery, packaged connectors, recording odometer readings in the panel (field app).
+
+### Settings (remaining pages): verification
+- Typecheck clean (shared, backend, frontend); `@fieldops/shared` rebuilt.
+- Tests written, not run: `backend/test/fieldSettings.test.ts` (team settings and permissions, device config, tracking off, punch rules, auto punch out, compliance limit, templates and convert, webhook signing/retry/replay against a local receiver, communication rules) and `frontend/src/pages/settings/fieldSettings.test.tsx` (Integrations not configured, Communication Rules channels, Attendance save).
+- **Not run:** no test suites and no E2E, per the user's instruction (2026-12-08). The migration is applied to the development database only.
+
 ## Stage 7: Functional verification
 ## Stage 8: Visual refinement
 ## Stage 9: Production readiness

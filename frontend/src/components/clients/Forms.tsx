@@ -19,11 +19,14 @@ import {
   type SiteDTO,
   type SiteInput,
   type SiteInputParsed,
+  type TemplateField,
+  type TemplateValues,
 } from '@fieldops/shared';
-import { Button, Drawer, MultiSelect, PhoneField, RadioGroup, Select, Switch, TextareaField, TextField, useToast } from '@/components/ui';
+import { Button, Checkbox, Drawer, MultiSelect, PhoneField, RadioGroup, Select, Switch, TextareaField, TextField, useToast } from '@/components/ui';
 import { usePermissions } from '@/hooks/usePermission';
 import { applyApiErrors } from '@/lib/forms';
-import { useClientOptions, useSaveClient, useSaveGeofence, useSaveSite, useSiteOptions } from '@/services/clients';
+import { ApiError } from '@/services/api';
+import { useClientOptions, useConvertClientTemplate, useSaveClient, useSaveGeofence, useSaveSite, useSiteOptions } from '@/services/clients';
 import { FormError, FormSection, LocationFields, numOrNull, PurposeField } from './index';
 
 const radiusNum = (v: unknown) => (v === '' || v === null || v === undefined ? null : Number(v));
@@ -97,6 +100,67 @@ function useLocation<T extends FieldValues & { lat?: number | null; lng?: number
 /* Client                                                              */
 /* ------------------------------------------------------------------ */
 
+const NO_TEMPLATE = '__none__';
+
+/** One template field on the client form. Dates are entered as YYYY-MM-DD (native date input). */
+function TemplateValueInput({ field, value, onChange, error, disabled }: { field: TemplateField; value: TemplateValues[string] | undefined; onChange: (v: TemplateValues[string]) => void; error?: string; disabled: boolean }) {
+  const common = { label: field.label, required: field.required, error, disabled };
+  switch (field.type) {
+    case 'checkbox':
+      return (
+        <div>
+          <Checkbox label={field.label} checked={value === true} onChange={(e) => onChange(e.target.checked)} disabled={disabled} />
+          {error && <p className="mt-1 text-xs text-danger-ink">{error}</p>}
+        </div>
+      );
+    case 'dropdown':
+      return <Select {...common} value={typeof value === 'string' && value ? value : undefined} onValueChange={onChange} options={field.options.map((o) => ({ value: o, label: o }))} placeholder="Choose" />;
+    case 'number':
+      return <TextField {...common} type="number" value={value === null || value === undefined ? '' : String(value)} onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))} />;
+    case 'date':
+      return <TextField {...common} type="date" value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value || null)} />;
+    default:
+      return <TextField {...common} maxLength={500} value={value === null || value === undefined ? '' : String(value)} onChange={(e) => onChange(e.target.value)} />;
+  }
+}
+
+/** Moves a saved client to another template through Settings → Client Templates → Mapping. */
+function ConvertTemplate({ client, templates }: { client: ClientDTO; templates: { id: string; name: string }[] }) {
+  const convert = useConvertClientTemplate();
+  const toast = useToast();
+  const [target, setTarget] = useState<string | undefined>();
+  const [error, setError] = useState<string | null>(null);
+  const others = templates.filter((t) => t.id !== client.template?.id);
+  if (!client.template || !others.length) return null;
+  const run = async () => {
+    if (!target) return setError('Choose a template');
+    setError(null);
+    try {
+      await convert.mutateAsync({ id: client.id, targetTemplateId: target });
+      toast.success('Template converted', 'Values were copied through the mapping.');
+    } catch (e) {
+      setError(e instanceof ApiError ? (Object.values(e.fields ?? {})[0] ?? e.message) : 'Something went wrong. Please try again.');
+    }
+  };
+  return (
+    <div className="rounded-md border border-line p-3">
+      <p className="text-sm font-medium">Convert template</p>
+      <p className="mb-2 text-xs text-ink-muted">Moves this client to another template and copies its values through the mapping set up in Settings → Client Templates. Unsaved changes above are not included.</p>
+      <div className="flex flex-wrap items-end gap-2">
+        <Select ariaLabel="Convert to template" value={target} onValueChange={setTarget} options={others.map((t) => ({ value: t.id, label: t.name }))} placeholder="Choose template" containerClassName="min-w-48 flex-1" />
+        <Button variant="outline" onClick={() => void run()} loading={convert.isPending}>
+          Convert
+        </Button>
+      </div>
+      {error && (
+        <p role="alert" className="mt-1 text-xs text-danger-ink">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 const CLIENT_FIELDS = ['name', 'code', 'visibility', 'visibleTeamIds', 'visibleEmployeeIds', 'contactName', 'countryCode', 'contactNumber', 'email', 'address', 'city', 'state', 'country', 'pincode', 'lat', 'lng', 'radius', 'canOverrideAddress', 'category', 'description'];
 
 export function ClientFormDrawer({ open, client, onClose }: { open: boolean; client: ClientDTO | null; onClose: () => void }) {
@@ -111,6 +175,12 @@ export function ClientFormDrawer({ open, client, onClose }: { open: boolean; cli
   const visibility = (useWatch({ control, name: 'visibility' }) ?? 'everyone') as ClientVisibility;
   const loc = useLocation(control, setValue, readOnly);
   const countryCode = useWatch({ control, name: 'countryCode' });
+  const templateId = useWatch({ control, name: 'templateId' }) ?? null;
+  const [templateErrors, setTemplateErrors] = useState<Record<string, string>>({});
+  const templates = options.data?.templates ?? [];
+  // A client keeps its template even if it is no longer offered to the caller's teams.
+  const templateChoices = client?.template && !templates.some((t) => t.id === client.template!.id) ? [...templates, { ...client.template, fields: [] as TemplateField[] }] : templates;
+  const template = templates.find((t) => t.id === templateId);
 
   // Reset only when the drawer opens or shows another record. A background refetch of the
   // list hands us a new object for the same record, and must not wipe what is being typed.
@@ -121,6 +191,7 @@ export function ClientFormDrawer({ open, client, onClose }: { open: boolean; cli
     if (!open) return;
     const client = latest.current;
     setFormError(null);
+    setTemplateErrors({});
     setSession((n) => n + 1);
     reset(
       client
@@ -145,6 +216,8 @@ export function ClientFormDrawer({ open, client, onClose }: { open: boolean; cli
             canOverrideAddress: client.canOverrideAddress,
             category: client.category ?? '',
             description: client.description ?? '',
+            templateId: client.template?.id ?? null,
+            templateValues: client.templateValues,
           }
         : {
             name: '',
@@ -167,6 +240,8 @@ export function ClientFormDrawer({ open, client, onClose }: { open: boolean; cli
             canOverrideAddress: false,
             category: '',
             description: '',
+            templateId: null,
+            templateValues: {},
           },
     );
   }, [open, recordId, reset]);
@@ -178,6 +253,11 @@ export function ClientFormDrawer({ open, client, onClose }: { open: boolean; cli
       toast.success(client ? 'Client updated' : 'Client created');
       onClose();
     } catch (e) {
+      if (e instanceof ApiError && e.fields) {
+        const tpl = Object.fromEntries(Object.entries(e.fields).filter(([k]) => k.startsWith('templateValues.')).map(([k, m]) => [k.slice('templateValues.'.length), m]));
+        setTemplateErrors(tpl);
+        if (Object.keys(tpl).length) return setFormError('Check the template fields.');
+      }
       setFormError(applyApiErrors(e, setError, CLIENT_FIELDS));
     }
   });
@@ -315,6 +395,50 @@ export function ClientFormDrawer({ open, client, onClose }: { open: boolean; cli
             </datalist>
             <TextareaField label="Description" maxLength={500} rows={3} error={e.description?.message} {...register('description')} />
           </FormSection>
+          {(templateChoices.length > 0 || client?.template) && (
+            <FormSection title="Client template">
+              <Controller
+                control={control}
+                name="templateId"
+                render={({ field }) => (
+                  <Select
+                    label="Template"
+                    value={field.value ?? NO_TEMPLATE}
+                    onValueChange={(v) => {
+                      field.onChange(v === NO_TEMPLATE ? null : v);
+                      setValue('templateValues', {}, { shouldDirty: true });
+                      setTemplateErrors({});
+                    }}
+                    options={[{ value: NO_TEMPLATE, label: 'No template' }, ...templateChoices.map((t) => ({ value: t.id, label: t.name }))]}
+                    hint="Templates add extra fields. Set them up in Settings → Client Templates."
+                    error={e.templateId?.message}
+                    disabled={readOnly}
+                  />
+                )}
+              />
+              {template && (
+                <Controller
+                  control={control}
+                  name="templateValues"
+                  render={({ field }) => (
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      {template.fields.map((f) => (
+                        <TemplateValueInput
+                          key={f.key}
+                          field={f}
+                          value={(field.value ?? {})[f.key]}
+                          onChange={(v) => field.onChange({ ...(field.value ?? {}), [f.key]: v })}
+                          error={templateErrors[f.key]}
+                          disabled={readOnly}
+                        />
+                      ))}
+                    </div>
+                  )}
+                />
+              )}
+              {client && !readOnly && client.template?.id === templateId && <ConvertTemplate client={client} templates={templateChoices} />}
+            </FormSection>
+          )}
         </fieldset>
       </form>
     </FormDrawer>

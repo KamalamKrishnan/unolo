@@ -12,9 +12,10 @@ import { badRequest, forbidden, notFound } from '../../utils/errors.js';
 import { companyTz, employeeScope } from '../attendance/engine.js';
 import { deviceDTO } from './timeline.service.js';
 import { geofenceCrossings, locationIssues } from '../notifications/events.js';
+import { settingsFor } from '../settings/teamSettings.service.js';
 
 async function targetEmployee(auth: AuthContext, employeeId: string | undefined) {
-  const select = { id: true, userId: true, active: true } as const;
+  const select = { id: true, userId: true, active: true, teamId: true } as const;
   const emp = employeeId
     ? await prisma.employee.findFirst({ where: { ...employeeScope(auth), id: employeeId }, select })
     : await prisma.employee.findFirst({ where: { companyId: auth.companyId, userId: auth.userId, deletedAt: null }, select });
@@ -26,6 +27,8 @@ async function targetEmployee(auth: AuthContext, employeeId: string | undefined)
 
 export async function uploadPings(auth: AuthContext, input: z.output<typeof locationUploadSchema> | LocationUploadInput) {
   const emp = await targetEmployee(auth, input.employeeId);
+  // Settings -> Location Tracking: a team with tracking switched off stores no samples.
+  if (!(await settingsFor('location', emp.teamId)).trackingEnabled) throw badRequest("Location tracking is turned off for this employee's team.");
   const now = Date.now();
   const oldest = now - PING_MAX_AGE_DAYS * 86_400_000;
   const valid = input.pings.filter((p) => {

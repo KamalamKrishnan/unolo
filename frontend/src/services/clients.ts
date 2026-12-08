@@ -79,6 +79,7 @@ function usePlaceMutation<TVars, TResult>(fn: (v: TVars) => Promise<TResult>) {
 }
 
 export const useSaveClient = () => usePlaceMutation(({ id, input }: { id?: string; input: ClientInput }) => (id ? api.put<ClientDTO>(`/clients/${id}`, input) : api.post<ClientDTO>('/clients', input)));
+export const useConvertClientTemplate = () => usePlaceMutation(({ id, targetTemplateId }: { id: string; targetTemplateId: string }) => api.post<ClientDTO>(`/clients/${id}/convert-template`, { targetTemplateId }));
 export const useDeleteClients = () => usePlaceMutation((ids: string[]) => api.post<PlaceBulkResult>('/clients/bulk/delete', { ids }));
 export const useMoveClients = () => usePlaceMutation((input: ClientMoveInput) => api.post<PlaceBulkResult>('/clients/bulk/move-to-site', input));
 

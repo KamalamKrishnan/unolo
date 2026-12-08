@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { countryCodeSchema, listQuerySchema, type Option } from './organization.js';
+import { templateValuesSchema, type TemplateField, type TemplateValues } from './clientTemplates.js';
 
 /* ------------------------------------------------------------------ */
 /* Constants                                                           */
@@ -116,6 +117,12 @@ export const clientInputSchema = z
     canOverrideAddress: z.boolean().default(false),
     category: filterable('Category', 50),
     description: optional('Description', 500),
+    /**
+     * Settings → Client Templates: extra fields; values are checked against the template on the server.
+     * Leaving templateId out keeps the client's current template and values; null removes the template.
+     */
+    templateId: z.uuid('Choose a template from the list').nullish(),
+    templateValues: templateValuesSchema,
   })
   .superRefine((c, ctx) => {
     contactOk(c, ctx);
@@ -167,6 +174,8 @@ export interface ClientDTO {
   canOverrideAddress: boolean;
   category: string | null;
   description: string | null;
+  template: Option | null;
+  templateValues: TemplateValues;
   createdBy: string | null;
   createdAt: string;
   updatedBy: string | null;
@@ -181,6 +190,8 @@ export interface ClientOptionsDTO {
   /** Teams and employees the caller may make a client visible to. */
   teams: Option[];
   employees: (Option & { code: string })[];
+  /** Client templates the caller may use, with their fields. */
+  templates: (Option & { fields: TemplateField[] })[];
 }
 
 /* ------------------------------------------------------------------ */

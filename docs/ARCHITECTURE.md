@@ -80,5 +80,15 @@ List endpoints share `?page&pageSize&sort=field:asc&search=&filter[field]=` and 
 
 A **device simulator** endpoint set (`/device/*`, API-key auth) lets tests and demos post punches, pings and expenses as a field employee would from the mobile app.
 
+## Background jobs and outbound events (added 2026-12-08)
+Jobs run inside the API process on `setInterval` (unref'd; started in `server.ts`, never in tests):
+- report scheduler (every minute), notification clean-up (hourly)
+- auto punch out (`services/attendance/punchRules.ts`, every 15 min)
+- webhook dispatcher (`services/integrations/webhooks.service.ts`, every 30 s): retries due deliveries; each delivery row is claimed with a conditional update so concurrent runs never send it twice.
+
+Business events: the notification events (`services/notifications/events.ts`) call `publish()` (`services/integrations/bus.ts`) after the change is saved. `publish` queues webhook deliveries (`IntegrationLog`) and runs communication rules (`CommunicationLog`); it never throws, so an event cannot fail the request that raised it.
+
+Per-team field settings live in `TeamAttendanceSettings`, `TeamLocationSettings`, `TeamOdometerSettings` (one row per team; defaults from `@fieldops/shared` when absent). `Company.complianceBadDaysLimit` holds the compliance threshold. Client templates: `ClientTemplate`, `ClientTemplateMapping`, `Client.templateId` / `templateValues`.
+
 ## Documented deviations from reference
 1. Google Maps → Leaflet/OSM. 2. Firestore realtime → 30s polling. 3. June AI assistant, SMS, SSO, Chats, Support widget, Billing → out of scope phase 1. 4. Fonts: Inter instead of proprietary SF UI Text. 5. Original branding.

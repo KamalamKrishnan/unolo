@@ -16,6 +16,7 @@ import { expensesRouter } from './expenses.js';
 import { reportsRouter } from './reports.js';
 import { notificationsRouter } from './notifications.js';
 import { targetsRouter } from './targets.js';
+import { fieldSettingsRouter } from './fieldSettings.js';
 
 export const api = Router();
 
@@ -64,3 +65,4 @@ api.use(expensesRouter);
 api.use(reportsRouter);
 api.use(notificationsRouter);
 api.use(targetsRouter);
+api.use(fieldSettingsRouter);

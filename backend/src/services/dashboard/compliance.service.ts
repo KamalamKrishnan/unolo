@@ -13,6 +13,7 @@ import type { AuthContext } from '../../middleware/auth.js';
 import { addDays, dateRange, dbDate, keyOfDbDate, localDateKey } from '../../utils/dates.js';
 import { companyTz, employeeFilter, employeeRef } from '../attendance/engine.js';
 import { LIVE_EMPLOYEE_LIMIT } from './live.service.js';
+import { getComplianceSettings } from '../settings/teamSettings.service.js';
 
 const KIND = { app: 'compliance_app', location: 'compliance_location' } as const;
 const state = (r: { appSettingsOk: boolean; locationSettingsOk: boolean } | undefined, k: 'app' | 'location'): ComplianceState =>
@@ -30,6 +31,7 @@ export async function compliance(auth: AuthContext, q: { days: number; filter: '
     select: { id: true, firstName: true, lastName: true, internalId: true, userCode: true, team: { select: { name: true } } },
   });
   const ids = employees.map((e) => e.id);
+  const { badDaysLimit } = await getComplianceSettings(auth.companyId);
   const [reports, notified] = await Promise.all([
     prisma.deviceReport.findMany({ where: { employeeId: { in: ids }, date: { gte: dbDate(days[0]!), lte: dbDate(today) } }, orderBy: { date: 'asc' } }),
     prisma.notification.groupBy({ by: ['employeeId'], where: { employeeId: { in: ids }, kind: { in: Object.values(KIND) } }, _max: { createdAt: true } }),
@@ -40,6 +42,7 @@ export async function compliance(auth: AuthContext, q: { days: number; filter: '
 
   let badApp = 0;
   let badLocation = 0;
+  let flagged = 0;
   const rows: (ComplianceRow & { badAppYesterday: boolean; badLocationYesterday: boolean })[] = employees.map((e) => {
     const m = byEmp.get(e.id) ?? new Map();
     const latest = [...m.values()].pop();
@@ -48,6 +51,8 @@ export async function compliance(auth: AuthContext, q: { days: number; filter: '
     const badLocationYesterday = state(y, 'location') === 'bad';
     if (badAppYesterday) badApp++;
     if (badLocationYesterday) badLocation++;
+    const badDays = [...m.values()].filter((r) => state(r, 'app') === 'bad' || state(r, 'location') === 'bad').length;
+    if (badDays >= badDaysLimit) flagged++;
     return {
       employee: employeeRef(e),
       team: e.team?.name ?? null,
@@ -61,12 +66,14 @@ export async function compliance(auth: AuthContext, q: { days: number; filter: '
         return { date, app: state(r, 'app'), location: state(r, 'location'), issues: (r?.issues ?? []) as DeviceIssue[] };
       }),
       lastNotifiedAt: lastNotified.get(e.id)?.toISOString() ?? null,
+      badDays,
+      flagged: badDays >= badDaysLimit,
       badAppYesterday,
       badLocationYesterday,
     };
   });
   const filtered = rows.filter((r) => q.filter === 'all' || (q.filter === 'bad_app' ? r.badAppYesterday : r.badLocationYesterday));
-  return { yesterday, days, badApp, badLocation, rows: filtered.map(({ badAppYesterday: _a, badLocationYesterday: _l, ...r }) => r) };
+  return { yesterday, days, badApp, badLocation, badDaysLimit, flagged, rows: filtered.map(({ badAppYesterday: _a, badLocationYesterday: _l, ...r }) => r) };
 }
 
 const MESSAGE = {

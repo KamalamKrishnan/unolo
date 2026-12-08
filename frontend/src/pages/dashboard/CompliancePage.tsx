@@ -94,6 +94,17 @@ export default function CompliancePage() {
           },
         }),
       ),
+      {
+        id: 'badDays',
+        accessorFn: (r) => r.badDays,
+        header: 'Bad Days',
+        cell: ({ row }) => (
+          <span className="flex items-center gap-1.5 whitespace-nowrap tabular-nums">
+            {row.original.badDays}
+            {row.original.flagged && <Badge tone="danger">Flagged</Badge>}
+          </span>
+        ),
+      },
       { id: 'notified', accessorFn: (r) => r.lastNotifiedAt ?? '', header: 'Last Reminder', cell: ({ row }) => <span className="whitespace-nowrap text-xs">{row.original.lastNotifiedAt ? timeAgo(row.original.lastNotifiedAt, now) : '—'}</span> },
     ];
     if (can('dashboard:edit'))
@@ -190,7 +201,10 @@ export default function CompliancePage() {
             <SearchInput value={search} onChange={setSearch} placeholder="Search Here" label="Search employees" className="w-full sm:w-52" />
           </div>
         </div>
-        <p className="px-4 pt-2 text-xs text-ink-muted">From the phone-health reports sent by the app. A day is Bad if any report that day found a problem; hover a status to see it.</p>
+        <p className="px-4 pt-2 text-xs text-ink-muted">
+          From the phone-health reports sent by the app. A day is Bad if any report that day found a problem; hover a status to see it. People with {d.badDaysLimit} or more bad days in the window are flagged
+          ({d.flagged}); change the limit in Settings → Compliance.
+        </p>
         <div className="p-2">
           <DataTable caption="Phone compliance per employee and day" columns={columns} data={rows} getRowId={(r) => r.employee.id} pageSize={20} refreshing={q.isPlaceholderData} emptyTitle="No employees match" />
         </div>

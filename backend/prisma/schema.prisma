@@ -12,21 +12,23 @@ datasource db {
 
 /// A customer workspace. Every business table carries companyId.
 model Company {
-  id                 String    @id @default(uuid()) @db.Uuid
-  name               String    @db.VarChar(120)
-  plan               String    @default("Standard") @db.VarChar(40)
-  timezone           String    @default("Asia/Kolkata") @db.VarChar(64)
-  currency           String    @default("INR") @db.Char(3)
+  /// Settings → Compliance: bad-settings days before an employee is flagged.
+  complianceBadDaysLimit Int       @default(3)
+  id                     String    @id @default(uuid()) @db.Uuid
+  name                   String    @db.VarChar(120)
+  plan                   String    @default("Standard") @db.VarChar(40)
+  timezone               String    @default("Asia/Kolkata") @db.VarChar(64)
+  currency               String    @default("INR") @db.Char(3)
   /// Module keys shown in navigation (Settings → Modules).
-  enabledModules     String[]  @default([])
+  enabledModules         String[]  @default([])
   /// Show users' data in the company timezone instead of the viewer's (Settings → Account).
-  displayInCompanyTz Boolean   @default(false)
+  displayInCompanyTz     Boolean   @default(false)
   /// Company logo (max 250 KB PNG/JPEG, max 500x500), stored in the database so no file storage is needed.
-  logo               Bytes?
-  logoMime           String?   @db.VarChar(20)
-  logoUpdatedAt      DateTime?
-  createdAt          DateTime  @default(now())
-  updatedAt          DateTime  @updatedAt
+  logo                   Bytes?
+  logoMime               String?   @db.VarChar(20)
+  logoUpdatedAt          DateTime?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
 
   roles                  Role[]
   users                  User[]
@@ -54,6 +56,11 @@ model Company {
   notifications          Notification[]
   userNotifications      UserNotification[]
   targets                Target[]
+  clientTemplates        ClientTemplate[]
+  webhooks               Webhook[]
+  integrationLogs        IntegrationLog[]
+  communicationRules     CommunicationRule[]
+  communicationLogs      CommunicationLog[]
   tasks                  Task[]
   clients                Client[]
   sites                  Site[]
@@ -146,15 +153,18 @@ model Team {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  company       Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  parent        Team?              @relation("TeamTree", fields: [parentId], references: [id], onDelete: Restrict)
-  children      Team[]             @relation("TeamTree")
-  employees     Employee[]
-  tasks         Task[]
-  orders        Order[]
-  targets       Target[]
-  orderSettings TeamOrderSettings?
-  expenseClaims ExpenseClaim[]
+  company            Company                 @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  parent             Team?                   @relation("TeamTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children           Team[]                  @relation("TeamTree")
+  employees          Employee[]
+  tasks              Task[]
+  orders             Order[]
+  targets            Target[]
+  attendanceSettings TeamAttendanceSettings?
+  locationSettings   TeamLocationSettings?
+  odometerSettings   TeamOdometerSettings?
+  orderSettings      TeamOrderSettings?
+  expenseClaims      ExpenseClaim[]
 
   @@unique([companyId, name])
   @@index([parentId])
@@ -876,6 +886,9 @@ model Client {
   radius             Int       @default(100)
   /// Employees may correct the address from the app.
   canOverrideAddress Boolean   @default(false)
+  /// Client template in use (Settings → Client Templates) and its field values.
+  templateId         String?   @db.Uuid
+  templateValues     Json      @default("{}")
   category           String?   @db.VarChar(50)
   description        String?   @db.VarChar(500)
   createdById        String?   @db.Uuid
@@ -884,8 +897,9 @@ model Client {
   updatedAt          DateTime  @updatedAt
   deletedAt          DateTime?
 
-  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  orders  Order[]
+  company  Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  template ClientTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  orders   Order[]
 
   @@index([companyId, name])
   @@index([companyId, category])
@@ -1339,4 +1353,181 @@ model Target {
   @@index([companyId, startDate, endDate])
   @@index([employeeId])
   @@index([teamId])
+}
+
+/// Settings → Attendance, per team (defaults apply without a row).
+model TeamAttendanceSettings {
+  teamId              String   @id @db.Uuid
+  companyId           String   @db.Uuid
+  punchInsideGeofence Boolean  @default(false)
+  blockEarlyPunchOut  Boolean  @default(false)
+  autoPunchOutHours   Int?
+  requireLocation     Boolean  @default(false)
+  updatedById         String?  @db.Uuid
+  updatedAt           DateTime @updatedAt
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@index([companyId])
+}
+
+/// Settings → Location Tracking, per team.
+model TeamLocationSettings {
+  teamId             String   @id @db.Uuid
+  companyId          String   @db.Uuid
+  trackingEnabled    Boolean  @default(true)
+  intervalSec        Int      @default(300)
+  onlyWhilePunchedIn Boolean  @default(true)
+  minDistanceM       Int      @default(50)
+  updatedById        String?  @db.Uuid
+  updatedAt          DateTime @updatedAt
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@index([companyId])
+}
+
+/// Settings → Odometer, per team.
+model TeamOdometerSettings {
+  teamId            String   @id @db.Uuid
+  companyId         String   @db.Uuid
+  enabled           Boolean  @default(false)
+  readingAtPunchIn  Boolean  @default(true)
+  readingAtPunchOut Boolean  @default(true)
+  photoRequired     Boolean  @default(false)
+  unit              String   @default("km") @db.VarChar(2)
+  maxDailyDistance  Int      @default(300)
+  updatedById       String?  @db.Uuid
+  updatedAt         DateTime @updatedAt
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@index([companyId])
+}
+
+/// Settings → Client Templates: extra client fields (JSON array, validated by the API).
+model ClientTemplate {
+  id          String    @id @default(uuid()) @db.Uuid
+  companyId   String    @db.Uuid
+  name        String    @db.VarChar(60)
+  description String?   @db.VarChar(255)
+  teamIds     String[]  @db.Uuid
+  fields      Json
+  createdById String?   @db.Uuid
+  updatedById String?   @db.Uuid
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  company Company                 @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  clients Client[]
+  sources ClientTemplateMapping[] @relation("MappingSource")
+  targets ClientTemplateMapping[] @relation("MappingTarget")
+
+  @@index([companyId])
+}
+
+/// How fields carry over when a client moves from one template to another.
+model ClientTemplateMapping {
+  id               String   @id @default(uuid()) @db.Uuid
+  companyId        String   @db.Uuid
+  sourceTemplateId String   @db.Uuid
+  targetTemplateId String   @db.Uuid
+  /// Target field key → source field key.
+  fieldMap         Json     @default("{}")
+  updatedById      String?  @db.Uuid
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  source ClientTemplate @relation("MappingSource", fields: [sourceTemplateId], references: [id], onDelete: Cascade)
+  target ClientTemplate @relation("MappingTarget", fields: [targetTemplateId], references: [id], onDelete: Cascade)
+
+  @@unique([sourceTemplateId, targetTemplateId])
+  @@index([companyId])
+}
+
+/// Outbound webhooks (Settings → Integrations → Webhooks). The signing secret is kept to sign payloads.
+model Webhook {
+  id          String    @id @default(uuid()) @db.Uuid
+  companyId   String    @db.Uuid
+  name        String    @db.VarChar(60)
+  url         String    @db.VarChar(500)
+  secret      String    @db.VarChar(80)
+  events      String[]
+  active      Boolean   @default(true)
+  createdById String?   @db.Uuid
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  company Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  logs    IntegrationLog[]
+
+  @@index([companyId])
+}
+
+/// One delivery of an event to a webhook, with retries (Settings → Integrations → Integration Logs).
+model IntegrationLog {
+  id             String    @id @default(uuid()) @db.Uuid
+  companyId      String    @db.Uuid
+  webhookId      String?   @db.Uuid
+  eventId        String    @db.Uuid
+  event          String    @db.VarChar(40)
+  integration    String    @db.VarChar(80)
+  entityName     String    @db.VarChar(40)
+  entityId       String?   @db.Uuid
+  payload        Json
+  status         String    @default("pending") @db.VarChar(10)
+  attempts       Int       @default(0)
+  responseStatus Int?
+  error          String?   @db.VarChar(500)
+  replayed       Boolean   @default(false)
+  occurredAt     DateTime  @default(now())
+  lastAttemptAt  DateTime?
+  nextAttemptAt  DateTime?
+  createdAt      DateTime  @default(now())
+
+  company Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  webhook Webhook? @relation(fields: [webhookId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, occurredAt])
+  @@index([status, nextAttemptAt])
+}
+
+/// Settings → Communication Rules.
+model CommunicationRule {
+  id          String    @id @default(uuid()) @db.Uuid
+  companyId   String    @db.Uuid
+  recipient   String    @db.VarChar(20)
+  contact     String?   @db.VarChar(60)
+  event       String    @db.VarChar(40)
+  channel     String    @db.VarChar(10)
+  teamIds     String[]  @db.Uuid
+  active      Boolean   @default(true)
+  createdById String?   @db.Uuid
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, event])
+}
+
+/// What each communication rule did: logged (development mail log) or skipped, with the reason.
+model CommunicationLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @db.Uuid
+  ruleId    String?  @db.Uuid
+  event     String   @db.VarChar(40)
+  channel   String   @db.VarChar(10)
+  to        String?  @db.VarChar(80)
+  subject   String   @db.VarChar(200)
+  status    String   @db.VarChar(10)
+  detail    String?  @db.VarChar(300)
+  createdAt DateTime @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, createdAt])
 }

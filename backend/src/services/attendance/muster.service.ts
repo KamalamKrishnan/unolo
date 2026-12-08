@@ -5,6 +5,7 @@ import type { AuthContext } from '../../middleware/auth.js';
 import { badRequest, conflict, forbidden } from '../../utils/errors.js';
 import { toCsv } from '../../utils/csv.js';
 import { dbDate, localDateKey, localDayBounds, localTime } from '../../utils/dates.js';
+import { checkPunchRules } from './punchRules.js';
 import { companyTz, computeDay, employeeFilter, employeeRef, employeeScope, loadCalendar, totalsOf, type Calendar } from './engine.js';
 
 type ListQ = { page: number; pageSize: number; search: string; teamId: string[] };
@@ -120,7 +121,7 @@ export async function listPunches(auth: AuthContext, q: RangeQ & { type: 'IN' | 
  * IN → OUT within a local day, and cannot be in the future.
  */
 export async function simulatePunch(auth: AuthContext, input: DevicePunchInput) {
-  const emp = await prisma.employee.findFirst({ where: { ...employeeScope(auth), id: input.employeeId }, select: { id: true, userId: true, active: true } });
+  const emp = await prisma.employee.findFirst({ where: { ...employeeScope(auth), id: input.employeeId }, select: { id: true, userId: true, active: true, teamId: true } });
   if (!emp) throw badRequest('Employee not found.', { employeeId: 'Employee not found.' });
   if (auth.session.user.scope !== 'all' && emp.userId !== auth.userId) throw forbidden('You can only punch for yourself.');
   if (!emp.active) throw badRequest('This employee is inactive.');
@@ -132,6 +133,7 @@ export async function simulatePunch(auth: AuthContext, input: DevicePunchInput) 
   const prev = await prisma.punchEvent.findFirst({ where: { employeeId: emp.id, occurredAt: { gte: start, lte: at } }, orderBy: { occurredAt: 'desc' }, select: { type: true } });
   const expected = prev?.type === 'IN' ? 'OUT' : 'IN';
   if (input.type !== expected) throw conflict(expected === 'IN' ? 'Punch in first.' : 'Already punched in. Punch out first.');
+  await checkPunchRules({ companyId: auth.companyId, employee: emp, type: input.type, at, tz, lat: input.lat, lng: input.lng });
 
   return prisma.punchEvent.create({
     data: {

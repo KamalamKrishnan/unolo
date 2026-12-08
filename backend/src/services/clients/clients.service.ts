@@ -12,7 +12,10 @@ import {
   type MapPointsDTO,
   type Paginated,
   type PlaceBulkResult,
+  mapTemplateValues,
+  type TemplateValues,
 } from '@fieldops/shared';
+import { resolveTemplateValues, templatesFor } from './templates.service.js';
 import { prisma } from '../../db.js';
 import type { AuthContext } from '../../middleware/auth.js';
 import { badRequest, forbidden, notFound } from '../../utils/errors.js';
@@ -99,11 +102,14 @@ function orderBy(sort: string | undefined): Prisma.ClientOrderByWithRelationInpu
 async function toDTOs(auth: AuthContext, scope: ClientScope, rows: Client[]): Promise<ClientDTO[]> {
   const teamIds = [...new Set(rows.flatMap((r) => r.visibleTeamIds))];
   const empIds = [...new Set(rows.flatMap((r) => r.visibleEmployeeIds))];
-  const [names, teams, emps] = await Promise.all([
+  const templateIds = [...new Set(rows.flatMap((r) => (r.templateId ? [r.templateId] : [])))];
+  const [names, teams, emps, templates] = await Promise.all([
     userNames(rows.flatMap((r) => [r.createdById, r.updatedById])),
     teamIds.length ? prisma.team.findMany({ where: { companyId: auth.companyId, id: { in: teamIds } }, select: { id: true, name: true } }) : [],
     empIds.length ? prisma.employee.findMany({ where: { companyId: auth.companyId, id: { in: empIds }, deletedAt: null }, select: { id: true, firstName: true, lastName: true, internalId: true, userCode: true } }) : [],
+    templateIds.length ? prisma.clientTemplate.findMany({ where: { id: { in: templateIds } }, select: { id: true, name: true } }) : [],
   ]);
+  const templateMap = new Map(templates.map((t) => [t.id, t]));
   const teamMap = new Map(teams.map((t) => [t.id, t]));
   const empMap = new Map(emps.map((e) => [e.id, employeeRef(e)]));
   return rows.map((r) => ({
@@ -131,6 +137,8 @@ async function toDTOs(auth: AuthContext, scope: ClientScope, rows: Client[]): Pr
     canOverrideAddress: r.canOverrideAddress,
     category: r.category,
     description: r.description,
+    template: r.templateId ? (templateMap.get(r.templateId) ?? null) : null,
+    templateValues: r.templateId ? (r.templateValues as TemplateValues) : {},
     createdBy: r.createdById ? (names.get(r.createdById) ?? null) : null,
     createdAt: iso(r.createdAt),
     updatedBy: r.updatedById ? (names.get(r.updatedById) ?? null) : null,
@@ -178,7 +186,7 @@ export async function clientMap(auth: AuthContext, q: Omit<ClientQuery, 'page' |
 
 export async function clientOptions(auth: AuthContext): Promise<ClientOptionsDTO> {
   const scope = await clientScope(auth);
-  const [cats, cities, teams, emps] = await Promise.all([
+  const [cats, cities, teams, emps, templates] = await Promise.all([
     prisma.client.findMany({ where: { ...scope.where, category: { not: null } }, distinct: ['category'], select: { category: true }, orderBy: { category: 'asc' } }),
     prisma.client.findMany({ where: { ...scope.where, city: { not: null } }, distinct: ['city'], select: { city: true }, orderBy: { city: 'asc' } }),
     prisma.team.findMany({ where: { companyId: auth.companyId, ...(scope.all ? {} : { id: { in: scope.teamIds } }) }, orderBy: { name: 'asc' }, select: { id: true, name: true } }),
@@ -187,8 +195,9 @@ export async function clientOptions(auth: AuthContext): Promise<ClientOptionsDTO
       orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
       select: { id: true, firstName: true, lastName: true, internalId: true, userCode: true },
     }),
+    templatesFor(auth, scope),
   ]);
-  return { categories: cats.map((c) => c.category!), cities: cities.map((c) => c.city!), teams, employees: emps.map(employeeRef) };
+  return { categories: cats.map((c) => c.category!), cities: cities.map((c) => c.city!), teams, employees: emps.map(employeeRef), templates };
 }
 
 /* ------------------------------------------------------------------ */
@@ -242,8 +251,9 @@ export async function createClient(auth: AuthContext, input: ClientInputParsed) 
   const scope = await clientScope(auth);
   const vis = await checkVisibility(auth, scope, input);
   await checkCode(auth, input.code);
+  const tpl = await resolveTemplateValues(auth.companyId, input.templateId ?? null, input.templateValues);
   const row = await withCodeGuard('code', 'Client ID', () =>
-    prisma.client.create({ data: { companyId: auth.companyId, ...fields(input), ...vis, createdById: auth.userId, updatedById: auth.userId } }),
+    prisma.client.create({ data: { companyId: auth.companyId, ...fields(input), ...vis, ...tpl, createdById: auth.userId, updatedById: auth.userId } }),
   );
   return (await toDTOs(auth, scope, [row]))[0]!;
 }
@@ -253,7 +263,24 @@ export async function updateClient(auth: AuthContext, id: string, input: ClientI
   if (!canManage(scope, auth, current)) throw forbidden('You can only change clients you created.');
   const vis = await checkVisibility(auth, scope, input);
   await checkCode(auth, input.code, id);
-  const row = await withCodeGuard('code', 'Client ID', () => prisma.client.update({ where: { id }, data: { ...fields(input), ...vis, updatedById: auth.userId } }));
+  const tpl = input.templateId === undefined ? {} : await resolveTemplateValues(auth.companyId, input.templateId, input.templateValues);
+  const row = await withCodeGuard('code', 'Client ID', () => prisma.client.update({ where: { id }, data: { ...fields(input), ...vis, ...tpl, updatedById: auth.userId } }));
+  return (await toDTOs(auth, scope, [row]))[0]!;
+}
+
+/**
+ * Converts a client to another template through the mapping from its current template. The mapped values
+ * must satisfy the target template; a missing required value is reported (fill it by editing the client).
+ */
+export async function convertClientTemplate(auth: AuthContext, id: string, targetTemplateId: string) {
+  const { scope, row: current } = await findInScope(auth, id);
+  if (!canManage(scope, auth, current)) throw forbidden('You can only change clients you created.');
+  if (!current.templateId) throw badRequest('This client has no template to convert from. Edit it to choose a template.');
+  if (current.templateId === targetTemplateId) throw badRequest('The client already uses this template.', { targetTemplateId: 'Choose a different template' });
+  const mapping = await prisma.clientTemplateMapping.findUnique({ where: { sourceTemplateId_targetTemplateId: { sourceTemplateId: current.templateId, targetTemplateId } }, select: { fieldMap: true } });
+  if (!mapping) throw badRequest('There is no mapping from the current template to this one. Add one in Settings → Client Templates.', { targetTemplateId: 'No mapping to this template' });
+  const tpl = await resolveTemplateValues(auth.companyId, targetTemplateId, mapTemplateValues(mapping.fieldMap as Record<string, string>, current.templateValues as TemplateValues));
+  const row = await prisma.client.update({ where: { id }, data: { ...tpl, updatedById: auth.userId } });
   return (await toDTOs(auth, scope, [row]))[0]!;
 }
 

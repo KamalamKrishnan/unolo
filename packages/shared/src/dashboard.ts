@@ -210,6 +210,10 @@ export interface ComplianceRow {
   /** Oldest first, matching ComplianceDTO.days. */
   days: { date: string; app: ComplianceState; location: ComplianceState; issues: DeviceIssue[] }[];
   lastNotifiedAt: string | null;
+  /** Days in the window with bad app or location settings. */
+  badDays: number;
+  /** badDays reached Settings → Compliance's limit. */
+  flagged: boolean;
 }
 export interface ComplianceDTO {
   yesterday: string;
@@ -217,6 +221,10 @@ export interface ComplianceDTO {
   /** People with bad settings yesterday (independent of the filter). */
   badApp: number;
   badLocation: number;
+  /** Settings → Compliance: bad days in the window before a person is flagged. */
+  badDaysLimit: number;
+  /** People flagged in the window (independent of the filter). */
+  flagged: number;
   rows: ComplianceRow[];
 }
 

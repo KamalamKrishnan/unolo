@@ -81,3 +81,13 @@ Steps marked (I) are interpreted — the reference UI was seen but the action wa
 3. Settings → API Access Tokens → Create New Key (name, module permissions) → token shown once → Revoke.
 4. Header bell → notifications list → category filter → mark read.
 5. Account button → drawer → Log out → back to login.
+
+## W10a. Field and integration settings (built 2026-12-08)
+1. Settings → Attendance → choose a team → turn on "Punch only inside a geofence" → Save. A punch from outside every restriction geofence is refused with a message; Copy Team Settings applies the same rules to other teams (I).
+2. Settings → Attendance → Automatic punch out → 12 hours → Save. A punch-in left open for 12 hours gets a punch out marked "Auto punch-out" in Attendance → Punches (I).
+3. Settings → Location Tracking → turn tracking off for a team → the field app stops sending samples (the server refuses them). Interval and minimum movement reach the app through its config (I).
+4. Settings → Odometer → enable readings at punch in/out with a photo → the field app asks for them (I; the panel does not record readings).
+5. Settings → Client Templates → New Template (fields, teams) → Clients → New Client → choose the template → fill its fields → Save; required fields are enforced. Templates → Mapping → New Mapping (from → to, field by field) → open a client → Convert template (I).
+6. Settings → Communication Rules → Add Rule (when, send to, Email, teams). The page says whether email is configured; each message appears in the Delivery Log as "Logged (dev)" or "Not sent". SMS and WhatsApp are disabled (not configured) (I).
+7. Settings → Compliance → set the bad-days limit → Dashboard → Compliance shows Bad Days and Flagged (I).
+8. Settings → Integrations: connectors show "Not configured". Webhooks → Add Webhook (URL, events) → copy the secret (shown once) → Send test → Logs show the delivery, retries and HTTP status → Replay (I).

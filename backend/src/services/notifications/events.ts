@@ -8,6 +8,7 @@ import { keyOfDbDate } from '../../utils/dates.js';
 import { logger } from '../../utils/logger.js';
 import { haversineM } from '../dashboard/geo.js';
 import { allScopeWith, coveringWith, deliver, waitingFor, type Subject } from './notifications.service.js';
+import { publish } from '../integrations/bus.js';
 
 /* ------------------------------------------------------------------ */
 /* Formatting                                                          */
@@ -82,6 +83,7 @@ export const leaveSubmitted = (kind: LeaveKind, id: string, actorId: string | nu
   safely(`${kind}.submitted`, async () => {
     const r = await loadLeave(kind, id);
     if (!r || r.status !== 'pending') return;
+    if (kind === 'leave') await publish({ companyId: r.companyId, event: 'leave.submitted', entity: { name: 'leave', id: r.id }, employee: r.employee, summary: r.what });
     const flow = r.employee.leavePolicy?.approvalFlow ?? 'manager';
     const to = await waitingFor(r.companyId, 'leaves:approve', r.employee, flow !== 'admin');
     await deliver(r.companyId, to, {
@@ -116,6 +118,7 @@ export const leaveDecided = (kind: LeaveKind, id: string, actorId: string | null
       return;
     }
     if (r.status !== 'approved' && r.status !== 'rejected') return;
+    if (kind === 'leave') await publish({ companyId: r.companyId, event: `leave.${r.status}`, entity: { name: 'leave', id: r.id }, employee: r.employee, summary: r.what });
     await deliver(r.companyId, requesters(r.employee, r.submittedById), {
       category: 'leaves',
       type: `${kind}.${r.status}`,
@@ -142,6 +145,7 @@ export const regularisationSubmitted = (id: string, actorId: string | null) =>
   safely('regularisation.submitted', async () => {
     const r = await loadRegularisation(id);
     if (!r || r.status !== 'pending') return;
+    await publish({ companyId: r.companyId, event: 'regularisation.submitted', entity: { name: 'regularisation', id: r.id }, employee: r.employee, summary: r.what });
     await deliver(r.companyId, await waitingFor(r.companyId, 'attendance:approve', r.employee, true), {
       category: 'attendance',
       type: 'regularisation.submitted',
@@ -158,6 +162,7 @@ export const regularisationDecided = (id: string, actorId: string | null) =>
   safely('regularisation.decided', async () => {
     const r = await loadRegularisation(id);
     if (!r || (r.status !== 'approved' && r.status !== 'rejected')) return;
+    await publish({ companyId: r.companyId, event: `regularisation.${r.status}`, entity: { name: 'regularisation', id: r.id }, employee: r.employee, summary: r.what });
     const by = (await userName(actorId)) ?? 'An approver';
     await deliver(r.companyId, requesters(r.employee, r.submittedById), {
       category: 'attendance',
@@ -188,6 +193,8 @@ async function claimWaiting(id: string, actorId: string | null, step: 'submitted
   const to = r.pendingWithId ? [r.pendingWithId] : await allScopeWith(r.companyId, 'expenses:approve', r.employee);
   const amount = await money(r.companyId, String(step === 'forwarded' ? (r.lastApproved ?? r.claimed) : r.claimed));
   const by = step === 'forwarded' ? ((await userName(actorId)) ?? 'A manager') : null;
+  if (step === 'submitted')
+    await publish({ companyId: r.companyId, event: 'expense.submitted', entity: { name: 'expense', id: r.id }, employee: r.employee, summary: `${r.category.name} · ${amount} · ${dayLabel(keyOfDbDate(r.expenseDate))}`, data: { amount: String(r.claimed), category: r.category.name } });
   await deliver(r.companyId, to, {
     category: 'expense',
     type: `expense.${step}`,
@@ -211,6 +218,7 @@ export const expenseDecided = (id: string, actorId: string | null) =>
     if (r.status !== 'approved' && r.status !== 'rejected') return;
     const by = (await userName(actorId)) ?? 'An approver';
     const amount = await money(r.companyId, String(r.status === 'approved' ? r.approved : r.claimed));
+    await publish({ companyId: r.companyId, event: `expense.${r.status}`, entity: { name: 'expense', id: r.id }, employee: r.employee, summary: `${r.category.name} · ${amount} · ${dayLabel(keyOfDbDate(r.expenseDate))}`, data: { amount: String(r.status === 'approved' ? r.approved : r.claimed), category: r.category.name } });
     await deliver(r.companyId, [r.employee.userId], {
       category: 'expense',
       type: `expense.${r.status}`,
@@ -228,6 +236,7 @@ export const expensePaid = (id: string, actorId: string | null) =>
     const r = await loadClaim(id);
     if (!r || r.status !== 'paid') return;
     const amount = await money(r.companyId, String(r.approved));
+    await publish({ companyId: r.companyId, event: 'expense.paid', entity: { name: 'expense', id: r.id }, employee: r.employee, summary: `${r.category.name} · ${amount} paid on ${dayLabel(keyOfDbDate(r.paidOn!))}`, data: { amount: String(r.approved), category: r.category.name, paidOn: keyOfDbDate(r.paidOn!) } });
     await deliver(r.companyId, [r.employee.userId], {
       category: 'expense',
       type: 'expense.paid',
@@ -254,6 +263,7 @@ export const orderPlaced = (id: string, actorId: string | null) =>
   safely('order.placed', async () => {
     const r = await loadOrder(id);
     if (!r || r.status !== 'pending') return;
+    await publish({ companyId: r.companyId, event: 'order.placed', entity: { name: 'order', id: r.id }, employee: r.employee, summary: `${r.invoiceNumber} · ${r.client.name} · ${await money(r.companyId, String(r.total))}`, data: { invoiceNumber: r.invoiceNumber, client: r.client.name, total: String(r.total) } });
     await deliver(r.companyId, await coveringWith(r.companyId, 'orders:approve', r.employee), {
       category: 'orders',
       type: 'order.placed',
@@ -271,6 +281,7 @@ export const orderDecided = (id: string, actorId: string | null) =>
   safely('order.decided', async () => {
     const r = await loadOrder(id);
     if (!r || !['approved', 'rejected', 'cancelled'].includes(r.status)) return;
+    await publish({ companyId: r.companyId, event: `order.${r.status as 'approved' | 'rejected' | 'cancelled'}`, entity: { name: 'order', id: r.id }, employee: r.employee, summary: `${r.invoiceNumber} · ${r.client.name} · ${await money(r.companyId, String(r.total))}`, data: { invoiceNumber: r.invoiceNumber, client: r.client.name, total: String(r.total) } });
     const by = (await userName(actorId)) ?? 'An approver';
     await deliver(r.companyId, [r.employee.userId], {
       category: 'orders',
@@ -294,11 +305,12 @@ export const tasksAssigned = (ids: string[], actorId: string | null) =>
     if (!ids.length) return;
     const rows = await prisma.task.findMany({
       where: { id: { in: ids }, assigneeType: 'employee', deletedAt: null, status: 'not_started' },
-      include: { employee: { select: { userId: true } }, template: { select: { name: true } } },
+      include: { employee: { select: { id: true, userId: true, firstName: true, lastName: true, internalId: true } }, template: { select: { name: true } } },
     });
     for (const t of rows) {
       if (!t.employee) continue;
       const when = t.scheduledStart.toISOString();
+      await publish({ companyId: t.companyId, event: 'task.assigned', entity: { name: 'task', id: t.id }, employee: t.employee, summary: `${t.template?.name ?? 'Task'}${t.internalId ? ` ${t.internalId}` : ''} at ${t.address}`, data: { scheduledStart: when } });
       await deliver(t.companyId, [t.employee.userId], {
         category: 'tasks',
         type: 'task.assigned',

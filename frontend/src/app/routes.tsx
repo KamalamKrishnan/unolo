@@ -33,6 +33,13 @@ const ApiTokensSettingsPage = lazy(() => import('@/pages/settings/ListSettingsPa
 const LeavesHolidaysSettingsPage = lazy(() => import('@/pages/settings/LeavesHolidaysPage'));
 const TaskTemplatesSettingsPage = lazy(() => import('@/pages/settings/TaskTemplatesPages').then((m) => ({ default: m.TaskTemplatesSettingsPage })));
 const TaskTemplateBuilderPage = lazy(() => import('@/pages/settings/TaskTemplatesPages').then((m) => ({ default: m.TaskTemplateBuilderPage })));
+const AttendanceRulesSettingsPage = lazy(() => import('@/pages/settings/TeamSettingsPages').then((m) => ({ default: m.AttendanceRulesSettingsPage })));
+const LocationTrackingSettingsPage = lazy(() => import('@/pages/settings/TeamSettingsPages').then((m) => ({ default: m.LocationTrackingSettingsPage })));
+const OdometerSettingsPage = lazy(() => import('@/pages/settings/TeamSettingsPages').then((m) => ({ default: m.OdometerSettingsPage })));
+const ComplianceSettingsPage = lazy(() => import('@/pages/settings/TeamSettingsPages').then((m) => ({ default: m.ComplianceSettingsPage })));
+const ClientTemplatesSettingsPage = lazy(() => import('@/pages/settings/ClientTemplatesPage'));
+const CommunicationRulesSettingsPage = lazy(() => import('@/pages/settings/CommunicationRulesPage'));
+const IntegrationsSettingsPage = lazy(() => import('@/pages/settings/IntegrationsPage'));
 
 const AttendanceOverviewPage = lazy(() => import('@/pages/attendance/OverviewPage'));
 const ShiftsPage = lazy(() => import('@/pages/attendance/ShiftsPage'));
@@ -109,6 +116,13 @@ const SCREENS: Record<string, () => ReactNode> = {
   '/settings/api-tokens': () => <ApiTokensSettingsPage />,
   '/settings/leaves-holidays': () => <LeavesHolidaysSettingsPage />,
   '/settings/tasks': () => <TaskTemplatesSettingsPage />,
+  '/settings/attendance': () => <AttendanceRulesSettingsPage />,
+  '/settings/location-tracking': () => <LocationTrackingSettingsPage />,
+  '/settings/odometer': () => <OdometerSettingsPage />,
+  '/settings/compliance': () => <ComplianceSettingsPage />,
+  '/settings/client-templates': () => <ClientTemplatesSettingsPage />,
+  '/settings/communication-rules': () => <CommunicationRulesSettingsPage />,
+  '/settings/integrations': () => <IntegrationsSettingsPage />,
   '/organization/employees': () => <EmployeesPage />,
   '/organization/admins': () => <AdminsPage />,
   '/organization/roles': () => <RolesPage />,

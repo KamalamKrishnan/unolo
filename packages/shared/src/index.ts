@@ -12,3 +12,6 @@ export * from './expenses.js';
 export * from './reports.js';
 export * from './notifications.js';
 export * from './targets.js';
+export * from './fieldSettings.js';
+export * from './clientTemplates.js';
+export * from './integrations.js';

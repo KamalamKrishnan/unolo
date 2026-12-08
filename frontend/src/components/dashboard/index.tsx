@@ -80,7 +80,7 @@ export function PunchLine({ row, today, className }: { row: LiveEmployeeRow; tod
 }
 
 /** Reference "Manual" chip: punch recorded by someone other than the employee's phone. */
-export const SOURCE_LABEL: Record<string, string | undefined> = { manual: 'Manual', simulator: 'Simulator' };
+export const SOURCE_LABEL: Record<string, string | undefined> = { manual: 'Manual', simulator: 'Simulator', auto: 'Auto punch-out' };
 
 /* ---------------- Device ---------------- */
 

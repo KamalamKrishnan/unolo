@@ -9,7 +9,7 @@ import { ApiError } from '@/services/api';
 import { useAttendanceConfig, useAttendanceEmployees, useDevicePunch, usePunches } from '@/services/attendance';
 
 type TypeFilter = 'all' | 'IN' | 'OUT';
-const SOURCE_LABEL: Record<string, string> = { mobile: 'Mobile', manual: 'Manual', simulator: 'Simulator' };
+const SOURCE_LABEL: Record<string, string> = { mobile: 'Mobile', manual: 'Manual', simulator: 'Simulator', auto: 'Auto punch-out' };
 
 /** Development stand-in for the mobile app. Only shown when the server enables it. */
 function SimulatorModal({ open, onClose }: { open: boolean; onClose: () => void }) {

@@ -190,6 +190,13 @@ Reads need `settings:view`; changes need `settings:edit`. Only the built-in Admi
 | Holiday plans | `/settings/holiday-plans` (CRUD) | `{ name, holidayIds[] }`. Can't be deleted while assigned to employees |
 | Task templates | `GET /settings/task-templates?search=`, `GET /:id`, `POST`, `PUT /:id`, `PATCH /:id` `{ active }`, `DELETE /:id` | `{ name, description?, active, teamIds[] (empty = all teams), sections: [{ id, title, fields: [{ id, label, type, required, options[] }] }] }`, at least one field. Field types: text, number, date, time, dropdown, checkbox, contact, address, image, file, location. Dropdown and checkbox fields need options; ids must be unique |
 | API access tokens | `GET`, `POST /settings/api-keys` `{ name, modules[] }` → `{ apiKey, key }` (key shown once), `POST /:id/revoke` | See below |
+| Attendance rules | `GET /settings/attendance`, `PUT /settings/attendance/:teamId`, `POST /settings/attendance/copy` `{ fromTeamId, toTeamIds[] }` | `{ punchInsideGeofence, blockEarlyPunchOut, autoPunchOutHours: 1–24 \| null, requireLocation }`. GET lists every team with `saved` and its settings (defaults when not saved) |
+| Location tracking | Same shape on `/settings/location-tracking` | `{ trackingEnabled, intervalSec: 30 \| 60 \| 120 \| 300 \| 600 \| 900, onlyWhilePunchedIn, minDistanceM 0–500 }` |
+| Odometer | Same shape on `/settings/odometer` | `{ enabled, readingAtPunchIn, readingAtPunchOut, photoRequired, unit: km \| mi, maxDailyDistance 1–2000 }`; when enabled at least one reading is required |
+| Compliance | `GET` / `PUT /settings/compliance` `{ badDaysLimit 1–30 }` | Default 3 |
+| Client templates | `GET`, `POST`, `PUT /:id`, `DELETE /:id` on `/settings/client-templates`; mappings `GET`, `POST`, `PUT /:id`, `DELETE /:id` on `/settings/client-templates/mappings` | See "Client templates" below |
+| Communication rules | `GET /settings/communication` → `{ rules, emailTransport: log \| none }`, `GET /settings/communication/logs`, `POST`, `PUT /:id`, `DELETE /:id` on `/settings/communication/rules` | `{ recipient: employee \| reporting_manager \| custom, contact (email, custom only), event, channel: email, teamIds[] (empty = all), active }`. `sms` and `whatsapp` are rejected (not configured) |
+| Integrations | `GET /settings/integrations` (catalogue, all `not_configured`), webhooks `GET`, `POST`, `PUT /:id`, `DELETE /:id`, `POST /:id/rotate-secret`, `POST /:id/test` on `/settings/integrations/webhooks`; `GET /settings/integrations/logs?status=&search=`, `POST /settings/integrations/logs/:id/replay` | See "Webhooks" below |
 
 ### Employee links to Settings
 `POST` and `PUT /employees` also accept:
@@ -202,6 +209,26 @@ Values are checked against the active field definitions:
 - Unknown field ids are dropped.
 - Values of inactive fields are kept but not shown.
 - Errors come back as `fields["customFields.<id>"]`.
+
+### Field app settings: `GET /tracking/config`
+Any signed-in user linked to an employee. Returns `{ team, attendance, location, odometer }` for the caller's team (defaults without a team). The rules are also applied by the server:
+- `POST /attendance/device/punch`: location required (requireLocation or punchInsideGeofence); inside a live **restriction** geofence (not applied while none exists, **Inferred**); no OUT before the scheduled shift end (overnight shifts end the next day).
+- `POST /tracking/locations`: **400** while the team's tracking is off.
+- Auto punch out: every 15 minutes, a punch-in left open longer than `autoPunchOutHours` gets an OUT at punch-in + hours with source `auto`.
+
+### Client templates
+- Template: `{ name ≤ 60 (unique, case-insensitive), description?, teamIds[] (empty = all teams), fields: [{ key, label, type: text \| number \| date \| dropdown \| checkbox, required, options[] }] }`, 1–40 fields with unique keys and labels; dropdowns need 2–50 unique options. At most 50 templates. Deleting a template used by clients is **409**; its mappings go with it.
+- Clients: `POST` / `PUT /clients` accept `templateId` (null removes it) and `templateValues: { [key]: value }`. Values are checked against the template (required, number, `YYYY-MM-DD` date, dropdown option, boolean); errors come back as `fields["templateValues.<key>"]`. Leaving `templateId` out of a `PUT` keeps the current template and values. `GET /clients/options` lists the templates the caller may use (all-scope: all; others: their teams' and all-team templates).
+- Mapping: `{ sourceTemplateId, targetTemplateId (different), fieldMap: { targetKey: sourceKey } }`; one per pair; a target field is filled only from the same type (text accepts any). Fields removed from a template are dropped from its mappings.
+- `POST /clients/:id/convert-template` `{ targetTemplateId }` (`clients:edit`): needs a mapping from the client's current template; the mapped values must satisfy the target template.
+
+### Webhooks
+- Events: `leave.submitted/approved/rejected`, `regularisation.submitted/approved/rejected`, `expense.submitted/approved/rejected/paid`, `order.placed/approved/rejected/cancelled`, `task.assigned`, raised with the in-app notifications after the change is saved.
+- Create returns the secret once (`whsec_…`); lists show the last 4 characters. The secret is stored (it is needed to sign) and can be rotated.
+- Delivery: `POST` with JSON `{ id, event, occurredAt, data: { <entity>: { id, summary, employee, … } } }` and headers `X-FieldOps-Event`, `X-FieldOps-Delivery` (event id), `X-FieldOps-Signature: t=<unix>,v1=<hex>` where `v1 = HMAC-SHA256(secret, "<t>.<raw body>")`. 5 s timeout, redirects not followed; any 2xx is success.
+- Retries: up to 5 attempts, 30 s, 2 min, 8 min, 32 min apart (a dispatcher runs every 30 s and claims each delivery so it is sent once). Switching a webhook off or deleting it ends its pending deliveries.
+- `POST /:id/test` sends `webhook.test` once (even when switched off) and returns the log entry. Replay sends a finished delivery again as a new event (new id, `replayed: true`).
+- Destinations: in production only https URLs that resolve to public addresses; elsewhere http and local addresses are allowed for development. Credentials in the URL are refused.
 
 ### API keys
 Send `Authorization: Bearer fo_live_…` with each request.

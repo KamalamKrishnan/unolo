@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import {
   clientInputSchema,
+  clientTemplateConvertSchema,
   clientMoveSchema,
   clientQuerySchema,
   geofenceConvertSchema,
@@ -84,6 +85,12 @@ clients.get('/clients/:id', can('clients:view'), async (req: Request, res: Respo
 clients.put('/clients/:id', can('clients:edit'), validateBody(clientInputSchema), async (req: Request, res: Response) => {
   const row = await clientSvc.updateClient(person(req), idParam(req), body(req, clientInputSchema));
   await log(req, 'clients.update', { id: row.id, name: row.name });
+  res.json(row);
+});
+clients.post('/clients/:id/convert-template', can('clients:edit'), validateBody(clientTemplateConvertSchema), async (req: Request, res: Response) => {
+  const input = body(req, clientTemplateConvertSchema);
+  const row = await clientSvc.convertClientTemplate(person(req), idParam(req), input.targetTemplateId);
+  await log(req, 'clients.convertTemplate', { id: row.id, templateId: input.targetTemplateId });
   res.json(row);
 });
 
