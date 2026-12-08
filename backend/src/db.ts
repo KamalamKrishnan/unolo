@@ -6,6 +6,12 @@ import { PrismaClient } from './generated/prisma/client.js';
  * query parameters (`schema`, `connection_limit`, `connect_timeout`, `pool_timeout`): they are turned into
  * pool/adapter options here and removed from the URL, so existing configuration keeps working.
  * Defaults match the Prisma 6 behaviour where the adapter's differ (5 s connect timeout, 5 min idle).
+ *
+ * TLS: the URL uses Prisma's syntax so the same value also works for `prisma migrate` (prisma.config.ts):
+ * `sslmode=require&sslaccept=strict&sslcert=/path/to/ca.pem`. Prisma's `sslcert` is the CA/server certificate
+ * used to verify the server, so it becomes pg's `sslrootcert` here (pg's own `sslcert` means a client
+ * certificate). pg always verifies the certificate and host name when TLS is on; turning verification off
+ * (`sslaccept=accept_invalid_certs`) is refused. Without `sslcert`, Node's CA store plus NODE_EXTRA_CA_CERTS is used.
  */
 export function databaseConfig(url = process.env.DATABASE_URL) {
   if (!url) throw new Error('DATABASE_URL is not set');
@@ -19,6 +25,9 @@ export function databaseConfig(url = process.env.DATABASE_URL) {
   const limit = Number(take('connection_limit')) || 10;
   const connectTimeoutSec = Number(take('connect_timeout') ?? take('pool_timeout') ?? 5);
   take('pool_timeout');
+  if (take('sslaccept') === 'accept_invalid_certs') throw new Error('DATABASE_URL: sslaccept=accept_invalid_certs disables certificate verification; use sslaccept=strict');
+  const ca = take('sslcert');
+  if (ca) u.searchParams.set('sslrootcert', ca);
   return {
     pool: {
       connectionString: u.toString(),

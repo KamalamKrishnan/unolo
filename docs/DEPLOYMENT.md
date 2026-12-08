@@ -36,6 +36,31 @@ All API settings are environment variables, validated at start-up (`backend/src/
 
 Web settings are described in §3a. **Use your own tile server** (or a commercial one) in production: the public OpenStreetMap tile server's usage policy does not allow heavy use.
 
+### PostgreSQL TLS
+
+A managed PostgreSQL must be reached over TLS **with the server certificate verified**; verification is never turned off. One `DATABASE_URL` serves both the API (node-postgres, via `backend/src/db.ts`) and the migration job (Prisma's schema engine, via `backend/prisma.config.ts`). Use Prisma's parameter syntax:
+
+```
+postgresql://USER:PASSWORD@HOST:5432/DB?schema=public&connection_limit=10&sslmode=require&sslaccept=strict&sslcert=/run/certs/db-ca.pem
+```
+
+| Parameter | Meaning | Notes |
+|---|---|---|
+| `sslmode=require` | Use TLS | `disable`/`prefer` only for the local Docker database |
+| `sslaccept=strict` | Verify the certificate chain and host name | Added automatically for migrations when TLS is on; `sslaccept=accept_invalid_certs` is **refused** by both the API and the CLI |
+| `sslcert=<path>` | CA (or server) certificate to trust, **absolute path inside the container** | Needed when the server's certificate is not signed by a public CA (e.g. a provider's own CA bundle). The API passes it to node-postgres as `sslrootcert`; the migration engine reads it directly |
+
+**Providing the CA file.** Put the provider's CA bundle (PEM) on the host, e.g. `deploy/certs/db-ca.pem` (git-ignored), and mount it read-only into **both** `api` and `migrate` (uncomment the `volumes` lines in `deploy/compose.prod.yml`):
+
+```yaml
+volumes:
+  - ./certs/db-ca.pem:/run/certs/db-ca.pem:ro
+```
+
+**`NODE_EXTRA_CA_CERTS`** (optional, API only). Node.js adds the PEM file it names to its trusted roots at start-up, so the API also trusts that CA for every TLS connection it makes. It is an alternative for the API when you prefer not to put `sslcert` in the URL, but it does **not** reach the migration engine (a native binary), so keep `sslcert` in `DATABASE_URL` for migrations. If you use it: add `NODE_EXTRA_CA_CERTS=/run/certs/db-ca.pem` to `deploy/production.env` and mount the file as above; it must be set before the process starts (an env var, not a runtime change).
+
+If the certificate does not verify, the API fails its first query (`/api/v1/health` returns 503 and the log shows the TLS error) and `migrate` exits with an error: fix the CA file or host name, do not weaken the URL.
+
 ## 3. First deployment
 
 ```bash
@@ -99,15 +124,42 @@ The resolver comes from the container's `/etc/resolv.conf` (`NGINX_ENTRYPOINT_LO
 
 ## 4. Releases and rollback
 
-Every release:
-1. Back up the database (§5).
-2. Build and tag images (`fieldops-api:<version>`, `fieldops-web:<version>`).
-3. Run `migrate` with the new image. Migrations are forward-only SQL in `backend/prisma/migrations`; check `npx prisma migrate status` against production first.
-4. Restart `api`, then `web`.
-5. Watch `/api/v1/health` and the logs (`requestId` ties an error response to its log line).
+### Release runbook
+
+Run from the repository root on the deployment host (or build in CI and push the three images to your registry). `RELEASE` is the image tag, e.g. the git commit; keep the previous value for rollback.
+
+```bash
+export RELEASE=$(git rev-parse --short HEAD)     # e.g. 6a9a38c; also set RELEASE in deploy/production.env
+C="docker compose -f deploy/compose.prod.yml --env-file deploy/production.env"
+
+# 1. Back up the database (§5) and note the current RELEASE (the rollback target).
+# PGURL is a plain libpq URL: DATABASE_URL without the Prisma-only parameters (schema, connection_limit,
+# sslaccept, sslcert); for TLS use libpq's sslmode=verify-full&sslrootcert=<ca.pem>.
+pg_dump --format=custom --no-owner --file=fieldops-pre-$RELEASE.dump "$PGURL"
+
+# 2. Build the images (or: docker build -f deploy/api.Dockerfile --target api -t fieldops-api:$RELEASE . ;
+#    --target migrate -t fieldops-migrate:$RELEASE ; docker build -f deploy/web.Dockerfile -t fieldops-web:$RELEASE .)
+$C build migrate api web
+
+# 3. Check, then apply, migrations (forward-only; the job exits when done).
+$C run --rm migrate npx prisma migrate status
+$C run --rm migrate
+
+# 4. Start the new API, then the web container.
+$C up -d api
+$C up -d web
+
+# 5. Verify.
+$C ps                                             # api and web "healthy"
+curl -fsS https://<your-host>/api/v1/health       # {"status":"ok","db":"ok",...}
+$C logs --tail=100 api                            # no "database pool error" or TLS errors
+```
+
+First deployment only: also `$C up -d db` before step 3 if you use the bundled database, and run the bootstrap (§3) after step 4.
 
 **Rollback.**
-- *No migration in the release:* redeploy the previous image tags.
+- *Images:* `RELEASE=<previous tag> $C up -d api web` (the previous images must still exist locally or in the registry). Set `RELEASE` back in `deploy/production.env` too.
+- *No migration in the release:* redeploying the previous images is all that is needed.
 - *With a migration:* the migrations so far only add tables, columns, indexes and CHECK constraints, so the previous API version keeps working on the newer schema; redeploy the previous images. If a migration itself must be undone, restore the pre-release backup (§5): Prisma has no automatic down-migrations, and hand-written reversals should be tested on a copy first.
 
 ## 5. Backup and restore
@@ -116,7 +168,7 @@ All data, including uploaded files, is in PostgreSQL.
 
 ```bash
 # Backup (custom format, compressed); run nightly and before each release
-pg_dump --format=custom --no-owner --file=fieldops-$(date +%F).dump "$DATABASE_URL"
+pg_dump --format=custom --no-owner --file=fieldops-$(date +%F).dump "$PGURL"   # libpq URL, see the release runbook (§4)
 
 # Restore into an empty database
 createdb fieldops_restore
@@ -173,7 +225,7 @@ Re-read each project's release notes at upgrade time; details above reflect the 
 
 **Unchanged:** `schema.prisma` models, relations, indexes and all 19 migrations (no new migration; `prisma migrate status` reports the database up to date). No data is touched by the upgrade.
 
-**`DATABASE_URL` compatibility:** `db.ts` reads the Prisma 6 parameters and maps them to the adapter: `connection_limit` → pool `max` (default 10), `connect_timeout`/`pool_timeout` → connect timeout (default 5 s), `schema` → adapter schema; idle connections close after 5 minutes. They are removed before the URL reaches `pg`; `sslmode` and other standard parameters pass through. With node-postgres, a server certificate that does not verify is now refused (Prisma 6 could be lenient): use `sslmode=verify-full` with a proper CA (`NODE_EXTRA_CA_CERTS`) for managed databases.
+**`DATABASE_URL` compatibility:** `db.ts` reads the Prisma 6 parameters and maps them to the adapter: `connection_limit` → pool `max` (default 10), `connect_timeout`/`pool_timeout` → connect timeout (default 5 s), `schema` → adapter schema; idle connections close after 5 minutes. They are removed before the URL reaches `pg`; `sslmode` and other standard parameters pass through. With node-postgres, a server certificate that does not verify is now refused (Prisma 6's engine accepted invalid certificates by default). TLS configuration: §2 "PostgreSQL TLS".
 
 **Behaviour notes:** unique-constraint errors from the adapter carry the constraint in `meta.driverAdapterError` instead of `meta.target`; the API's error handler reads both. The API never used the removed Prisma 6 features (`$use` middleware, metrics, engine settings).
 
@@ -182,7 +234,7 @@ Re-read each project's release notes at upgrade time; details above reflect the 
 2. Back up the database (§5).
 3. Run the `migrate` target as usual: it applies nothing new (expected: "No pending migrations to apply") and confirms the Prisma 7 CLI reads the configuration.
 4. Restart `api`. Check `/api/v1/health` and the logs for `database pool error`.
-5. If `DATABASE_URL` uses TLS to a managed server, confirm the certificate verifies (see above) before switching traffic.
+5. If `DATABASE_URL` uses TLS to a managed server, configure it as in §2 "PostgreSQL TLS" (CA mounted, `sslaccept=strict`) and confirm the certificate verifies before switching traffic.
 
 **Local development after pulling this branch:** `npm install` (its `postinstall` runs `prisma generate`), or `npm run prisma:generate -w backend`. The API, tests and seed fail to compile until the client is generated.
 

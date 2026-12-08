@@ -10,7 +10,7 @@ COPY packages/shared/package.json packages/shared/
 COPY backend/package.json backend/
 COPY frontend/package.json frontend/
 # Only the web app and the shared package are needed (no API, Prisma or Playwright).
-RUN npm ci --ignore-scripts -w frontend -w @fieldops/shared
+RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts -w frontend -w @fieldops/shared
 COPY packages/shared packages/shared
 COPY frontend frontend
 ARG VITE_BRAND_NAME=FieldOps

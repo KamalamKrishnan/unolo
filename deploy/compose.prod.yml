@@ -22,16 +22,24 @@ services:
 
   migrate:
     build: { context: .., dockerfile: deploy/api.Dockerfile, target: migrate }
+    image: fieldops-migrate:${RELEASE:-latest}
     env_file: production.env
     depends_on: { db: { condition: service_healthy } }
     restart: "no"
+    # Managed PostgreSQL with a private CA: mount the CA and reference it in DATABASE_URL
+    # (…&sslmode=require&sslaccept=strict&sslcert=/run/certs/db-ca.pem). See DEPLOYMENT.md "PostgreSQL TLS".
+    # volumes:
+    #   - ./certs/db-ca.pem:/run/certs/db-ca.pem:ro
 
   api:
     build: { context: .., dockerfile: deploy/api.Dockerfile, target: api }
-    image: fieldops-api
+    image: fieldops-api:${RELEASE:-latest}
     env_file: production.env
     depends_on: { db: { condition: service_healthy } }
     restart: unless-stopped
+    # Same CA mount as "migrate" when the database uses a private CA:
+    # volumes:
+    #   - ./certs/db-ca.pem:/run/certs/db-ca.pem:ro
 
   web:
     build:
@@ -43,7 +51,7 @@ services:
         VITE_BRAND_SHORT_NAME: ${VITE_BRAND_SHORT_NAME:-FO}
         VITE_MAP_TILE_URL: ${VITE_MAP_TILE_URL:-}
         VITE_MAP_ATTRIBUTION: ${VITE_MAP_ATTRIBUTION:-}
-    image: fieldops-web
+    image: fieldops-web:${RELEASE:-latest}
     environment:
       API_UPSTREAM: api:4000
       MAP_TILE_ORIGIN: ${MAP_TILE_ORIGIN:-https://*.tile.openstreetmap.org}

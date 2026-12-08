@@ -14,3 +14,4 @@ e2e/.auth/
 *.tsbuildinfo
 deploy/production.env
 backend/src/generated/
+deploy/certs/
