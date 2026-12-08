@@ -1,5 +1,6 @@
 import { Prisma, type Product } from '@prisma/client';
-import { PRODUCT_SORTS, type Paginated, type ProductDTO, type ProductInputParsed, type ProductOptionsDTO, type ProductQuery } from '@fieldops/shared';
+import { PRODUCT_SORTS, type Paginated, type ProductDTO, type ProductInputParsed, type ProductOptionsDTO, type ProductQuery, fileUrl } from '@fieldops/shared';
+import { setAttachedFiles } from '../files/files.service.js';
 import { prisma } from '../../db.js';
 import type { AuthContext } from '../../middleware/auth.js';
 import { badRequest, notFound } from '../../utils/errors.js';
@@ -50,6 +51,7 @@ async function toDTOs(rows: Product[]): Promise<ProductDTO[]> {
     taxPct: dec(r.taxPct),
     discountApplicable: r.discountApplicable,
     maxDiscountPct: dec(r.maxDiscountPct),
+    imageUrl: r.imageFileId ? fileUrl(r.imageFileId) : null,
     createdBy: r.createdById ? (names.get(r.createdById) ?? null) : null,
     createdAt: iso(r.createdAt),
     updatedAt: iso(r.updatedAt),
@@ -96,7 +98,8 @@ const data = (input: ProductInputParsed) => ({
 
 export async function createProduct(auth: AuthContext, input: ProductInputParsed) {
   await checkCode(auth, input.code);
-  const row = await withCodeGuard('code', 'SKU ID', () => prisma.product.create({ data: { companyId: auth.companyId, ...data(input), createdById: auth.userId, updatedById: auth.userId } }));
+  const created = await withCodeGuard('code', 'SKU ID', () => prisma.product.create({ data: { companyId: auth.companyId, ...data(input), createdById: auth.userId, updatedById: auth.userId } }));
+  const row = await applyImage(auth, created, input.imageFileId);
   return (await toDTOs([row]))[0]!;
 }
 
@@ -104,8 +107,19 @@ export async function createProduct(auth: AuthContext, input: ProductInputParsed
 export async function updateProduct(auth: AuthContext, id: string, input: ProductInputParsed) {
   await getProduct(auth, id);
   await checkCode(auth, input.code, id);
-  const row = await withCodeGuard('code', 'SKU ID', () => prisma.product.update({ where: { id }, data: { ...data(input), updatedById: auth.userId } }));
+  const updated = await withCodeGuard('code', 'SKU ID', () => prisma.product.update({ where: { id }, data: { ...data(input), updatedById: auth.userId } }));
+  const row = await applyImage(auth, updated, input.imageFileId);
   return (await toDTOs([row]))[0]!;
+}
+
+/** Sets or removes the product image (undefined keeps it). The previous image file is deleted. */
+async function applyImage(auth: AuthContext, row: Product, imageFileId: string | null | undefined): Promise<Product> {
+  if (imageFileId === undefined || imageFileId === row.imageFileId) return row;
+  return prisma.$transaction(async (tx) => {
+    const next = await tx.product.update({ where: { id: row.id }, data: { imageFileId: null } });
+    await setAttachedFiles(tx, auth, ['product_image'], { type: 'product', id: row.id }, imageFileId ? [imageFileId] : [], { field: 'imageFileId' });
+    return imageFileId ? tx.product.update({ where: { id: row.id }, data: { imageFileId } }) : next;
+  });
 }
 
 /** Soft delete: past order lines keep their copy and their link. */

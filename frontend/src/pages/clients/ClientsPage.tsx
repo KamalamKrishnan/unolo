@@ -1,10 +1,11 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Building2, Download, Filter, List, Map as MapIcon, MoreVertical, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { Building2, Download, Filter, List, Map as MapIcon, MoreVertical, Pencil, Plus, RefreshCw, Trash2, Upload } from 'lucide-react';
 import { CLIENT_VISIBILITY_LABELS, type ClientDTO } from '@fieldops/shared';
 import { activeFilterCount, Badge, Button, ConfirmDialog, DataTable, DropdownMenu, FilterDrawer, IconButton, SearchInput, SegmentedControl, useToast, type ColumnDef, type FilterValues } from '@/components/ui';
 import { Toolbar } from '@/components/attendance';
 import { bulkMessage, PlacesMap, SiteTypeDialog } from '@/components/clients';
 import { ClientFormDrawer } from '@/components/clients/Forms';
+import { ImportCsvModal } from '@/components/imports';
 import { Can, usePermissions } from '@/hooks/usePermission';
 import { useListState } from '@/hooks/useListState';
 import { ApiError } from '@/services/api';
@@ -45,6 +46,7 @@ export default function ClientsPage() {
   const [form, setForm] = useState<{ id: string | null } | null>(null);
   const [pending, setPending] = useState<{ action: 'delete' | 'move'; ids: string[] } | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [importing, setImporting] = useState(false);
   // Opened from the map (not on the current list page): load it on its own.
   const listed = q.data?.data.find((c) => c.id === form?.id);
   const fetched = useClient(form?.id && !listed ? form.id : undefined);
@@ -160,6 +162,7 @@ export default function ClientsPage() {
           onClick={() => void (view === 'list' ? q.refetch() : map.refetch())}
         />
         <Can permission="clients:create">
+          <IconButton label="Import clients from CSV" icon={<Upload />} onClick={() => setImporting(true)} />
           <Button leftIcon={<Plus />} onClick={() => setForm({ id: null })}>
             Create Client
           </Button>
@@ -257,6 +260,7 @@ export default function ClientsPage() {
         onClose={() => setPending(null)}
         onConfirm={runMove}
       />
+      <ImportCsvModal kind="clients" open={importing} onClose={() => setImporting(false)} invalidate={[['places']]} />
     </>
   );
 }

@@ -8,9 +8,10 @@ import { dateToKey, keyToDate, useCompanyToday } from '@/components/attendance';
 import { usePermissions } from '@/hooks/usePermission';
 import { applyApiErrors } from '@/lib/forms';
 import { ApiError } from '@/services/api';
-import { useCreateTask, useReassignTasks, useRescheduleTasks, useTaskEmployees, useTaskOptions, useUpdateTask } from '@/services/tasks';
+import { useCreateTask, useReassignTasks, useRescheduleTasks, useTaskClients, useTaskEmployees, useTaskOptions, useUpdateTask } from '@/services/tasks';
 
 const DEFAULT_TEMPLATE = '__default__';
+const NO_CLIENT = '__none__';
 type TaskIn = z.input<typeof taskInputSchema>;
 
 const FormError = ({ message }: { message: string | null }) =>
@@ -84,6 +85,7 @@ export function TaskFormModal({ task, open, onClose }: { task: TaskDetailDTO | n
   const [formError, setFormError] = useState<string | null>(null);
   const { register, control, handleSubmit, reset, setError, setValue, formState } = useForm<TaskIn, unknown, TaskInputParsed>({ resolver: zodResolver(taskInputSchema) });
   const assigneeType = useWatch({ control, name: 'assigneeType' }) ?? 'employee';
+  const clients = useTaskClients(open);
   const teamId = useWatch({ control, name: 'teamId' });
 
   useEffect(() => {
@@ -93,6 +95,7 @@ export function TaskFormModal({ task, open, onClose }: { task: TaskDetailDTO | n
       task
         ? {
             templateId: task.template?.id ?? null,
+            clientId: task.client?.id ?? null,
             assigneeType: task.assigneeType,
             employeeId: task.assigneeType === 'employee' ? (task.employee?.id ?? null) : null,
             teamId: task.assigneeType === 'team' ? (task.team?.id ?? null) : null,
@@ -105,7 +108,7 @@ export function TaskFormModal({ task, open, onClose }: { task: TaskDetailDTO | n
             internalId: task.internalId,
             notes: task.notes,
           }
-        : { templateId: null, assigneeType: 'employee', employeeId: null, teamId: null, date: today, startTime: '10:00', endTime: '11:00', address: '', lat: null, lng: null, internalId: '', notes: '' },
+        : { templateId: null, clientId: null, assigneeType: 'employee', employeeId: null, teamId: null, date: today, startTime: '10:00', endTime: '11:00', address: '', lat: null, lng: null, internalId: '', notes: '' },
     );
   }, [open, task, reset, today]);
 
@@ -117,7 +120,7 @@ export function TaskFormModal({ task, open, onClose }: { task: TaskDetailDTO | n
       toast.success(task ? 'Task updated' : 'Task created');
       onClose();
     } catch (e) {
-      setFormError(applyApiErrors(e, setError, ['templateId', 'employeeId', 'teamId', 'date', 'startTime', 'endTime', 'address', 'lat', 'lng', 'internalId', 'notes']));
+      setFormError(applyApiErrors(e, setError, ['templateId', 'clientId', 'employeeId', 'teamId', 'date', 'startTime', 'endTime', 'address', 'lat', 'lng', 'internalId', 'notes']));
     }
   });
 
@@ -189,6 +192,36 @@ export function TaskFormModal({ task, open, onClose }: { task: TaskDetailDTO | n
           <TextField label="Start time" type="time" required error={formState.errors.startTime?.message} {...register('startTime')} />
           <TextField label="End time" type="time" required error={formState.errors.endTime?.message} {...register('endTime')} />
         </div>
+        <Controller
+          control={control}
+          name="clientId"
+          render={({ field }) => (
+            <Combobox
+              label="Client"
+              value={field.value ?? NO_CLIENT}
+              onChange={(v) => {
+                const c = clients.data?.find((x) => x.id === v);
+                field.onChange(c ? c.id : v === NO_CLIENT ? null : v);
+                // Picking a client fills in its address and location; they can still be changed.
+                if (c) {
+                  if (c.address) setValue('address', c.address, { shouldDirty: true });
+                  if (c.lat !== null && c.lng !== null) {
+                    setValue('lat', c.lat, { shouldDirty: true });
+                    setValue('lng', c.lng, { shouldDirty: true });
+                  }
+                }
+              }}
+              error={formState.errors.clientId?.message}
+              hint="Optional: the client this task is a visit to."
+              placeholder={clients.isPending ? 'Loading…' : 'No client'}
+              options={[
+                { value: NO_CLIENT, label: 'No client' },
+                ...(clients.data ?? []).map((c) => ({ value: c.id, label: c.code ? `${c.name} (${c.code})` : c.name, keywords: [c.code, c.address].filter(Boolean).join(' ') })),
+                ...(task?.client && !clients.data?.some((c) => c.id === task.client!.id) ? [{ value: task.client.id, label: task.client.name }] : []),
+              ]}
+            />
+          )}
+        />
         <TextField label="Address" maxLength={255} error={formState.errors.address?.message} {...register('address')} />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <TextField label="Latitude" type="number" step="any" hint="Optional: pins the task on the map." error={formState.errors.lat?.message} {...register('lat', { setValueAs: num })} />

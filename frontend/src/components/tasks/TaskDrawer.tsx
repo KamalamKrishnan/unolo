@@ -204,6 +204,7 @@ export function TaskDrawer({ id, onClose, onEdit, onDelete }: { id: string | nul
                 <Row label="Completed">{moment(t.completedAt)}</Row>
                 <Row label="Start delayed by">{minutesLabel(t.startDelayMinutes)}</Row>
                 <Row label="Duration">{minutesLabel(t.durationMinutes)}</Row>
+                <Row label="Client">{t.client?.name ?? '—'}</Row>
                 <Row label="Address">{t.address ?? '—'}</Row>
                 <Row label="Internal Task ID">{t.internalId ?? '—'}</Row>
                 <Row label="Notes">{t.notes ?? '—'}</Row>
@@ -221,7 +222,7 @@ export function TaskDrawer({ id, onClose, onEdit, onDelete }: { id: string | nul
                     Form
                     {t.status === 'completed' ? '' : ' (filled in when the task is completed)'}
                   </h3>
-                  <TaskValuesView sections={t.sections} values={t.values} />
+                  <TaskValuesView sections={t.sections} values={t.values} files={t.files} />
                 </div>
               )}
             </div>

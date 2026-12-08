@@ -13,12 +13,12 @@ import {
   IconButton,
   PersonCell,
   SearchInput,
-  Tooltip,
   useToast,
   type ColumnDef,
   type FilterValues,
 } from '@/components/ui';
 import { InviteLinkDialog, type InviteLink } from '@/components/org/InviteLinkDialog';
+import { ImportCsvModal } from '@/components/imports';
 import { Can, usePermissions } from '@/hooks/usePermission';
 import { useListState } from '@/hooks/useListState';
 import { formatDate } from '@/lib/format';
@@ -73,6 +73,7 @@ export default function EmployeesPage() {
   const bulk = useBulkEmployees();
   const del = useDeleteEmployee();
 
+  const [importing, setImporting] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [selection, setSelection] = useState<Record<string, boolean>>({});
   const [pending, setPending] = useState<{ action: BulkAction; ids: string[] } | null>(null);
@@ -174,11 +175,7 @@ export default function EmployeesPage() {
         <div className="flex flex-wrap items-center gap-2">
           <SearchInput value={ls.search} onChange={ls.setSearch} placeholder="Search Here.." label="Search employees" className="w-full sm:w-64" />
           <Can permission="organization:create">
-            <Tooltip content="Bulk upload from a spreadsheet is planned with CSV import (Stage 5, second pass).">
-              <span>
-                <IconButton label="Upload employees (not available yet)" icon={<Upload />} disabled />
-              </span>
-            </Tooltip>
+            <IconButton label="Import employees from CSV" icon={<Upload />} onClick={() => setImporting(true)} />
           </Can>
           <Can permission="organization:export">
             <IconButton label="Download employees as CSV" icon={<Download />} onClick={exportCsv} disabled={exporting} />
@@ -273,6 +270,7 @@ export default function EmployeesPage() {
         />
       )}
       <InviteLinkDialog links={invites} onClose={() => setInvites([])} />
+      <ImportCsvModal kind="employees" open={importing} onClose={() => setImporting(false)} invalidate={[['org']]} />
     </>
   );
 }

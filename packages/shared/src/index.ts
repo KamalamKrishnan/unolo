@@ -15,3 +15,7 @@ export * from './targets.js';
 export * from './fieldSettings.js';
 export * from './clientTemplates.js';
 export * from './integrations.js';
+export * from './files.js';
+export * from './routes.js';
+export * from './imports.js';
+export * from './announcements.js';

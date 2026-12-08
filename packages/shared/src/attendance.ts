@@ -141,6 +141,8 @@ export interface MusterCell {
   pendingRequest: boolean;
   firstIn: string | null;
   lastOut: string | null;
+  /** Minutes the first punch-in came after shift start + grace; null when on time or not applicable. */
+  lateMinutes?: number | null;
 }
 export interface MusterRow {
   employee: EmployeeRef & { team: string | null };

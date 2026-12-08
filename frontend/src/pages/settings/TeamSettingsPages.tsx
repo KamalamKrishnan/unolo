@@ -219,6 +219,48 @@ function AttendanceEditor({ value: v, onChange, disabled, errors }: EditorProps<
           )}
         </div>
       </Setting>
+      <Setting
+        title="Half day if late"
+        description="A punch-in later than the shift start plus its grace period (Attendance → Shifts) by more than this many minutes makes the day a half day."
+        note="Days without a shift are not affected."
+      >
+        <div className="flex items-center gap-3">
+          {toggle('Half day if late', v.halfDayIfLateByMinutes !== null, (x) => set({ halfDayIfLateByMinutes: x ? 60 : null }), disabled)}
+          {v.halfDayIfLateByMinutes !== null && (
+            <TextField
+              aria-label="Minutes late"
+              type="number"
+              min={1}
+              max={600}
+              value={v.halfDayIfLateByMinutes}
+              onChange={(e) => set({ halfDayIfLateByMinutes: e.target.value === '' ? 1 : Math.trunc(Number(e.target.value)) })}
+              disabled={disabled}
+              error={errors.halfDayIfLateByMinutes}
+              containerClassName="w-32"
+              rightSlot={<span className="pr-2 text-xs text-ink-muted">minutes</span>}
+            />
+          )}
+        </div>
+      </Setting>
+      <Setting title="Automatic punch out after shift end" description="Closes a punch-in still open this many minutes after the scheduled shift ends by adding a punch out (marked “auto”). Checked every 15 minutes." note="Days without a shift are not closed by this rule.">
+        <div className="flex items-center gap-3">
+          {toggle('Automatic punch out after shift end', v.autoPunchOutAfterShiftMinutes !== null, (x) => set({ autoPunchOutAfterShiftMinutes: x ? 30 : null }), disabled)}
+          {v.autoPunchOutAfterShiftMinutes !== null && (
+            <TextField
+              aria-label="Minutes after shift end"
+              type="number"
+              min={0}
+              max={720}
+              value={v.autoPunchOutAfterShiftMinutes}
+              onChange={(e) => set({ autoPunchOutAfterShiftMinutes: e.target.value === '' ? 0 : Math.trunc(Number(e.target.value)) })}
+              disabled={disabled}
+              error={errors.autoPunchOutAfterShiftMinutes}
+              containerClassName="w-32"
+              rightSlot={<span className="pr-2 text-xs text-ink-muted">minutes</span>}
+            />
+          )}
+        </div>
+      </Setting>
     </div>
   );
 }

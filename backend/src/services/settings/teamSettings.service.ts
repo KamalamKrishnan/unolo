@@ -27,6 +27,8 @@ const pickAttendance = (r: AttendanceSettings): AttendanceSettings => ({
   blockEarlyPunchOut: r.blockEarlyPunchOut,
   autoPunchOutHours: r.autoPunchOutHours,
   requireLocation: r.requireLocation,
+  halfDayIfLateByMinutes: r.halfDayIfLateByMinutes,
+  autoPunchOutAfterShiftMinutes: r.autoPunchOutAfterShiftMinutes,
 });
 const pickLocation = (r: LocationSettings): LocationSettings => ({ trackingEnabled: r.trackingEnabled, intervalSec: r.intervalSec, onlyWhilePunchedIn: r.onlyWhilePunchedIn, minDistanceM: r.minDistanceM });
 const pickOdometer = (r: Omit<OdometerSettings, 'unit'> & { unit: string }): OdometerSettings => ({

@@ -35,6 +35,7 @@ import { dec } from '../orders/products.service.js';
 import { getExpenseSettings } from './config.service.js';
 import { sampleReceiptPdf } from './sample-receipt.js';
 import { expenseDecided, expensePaid, expenseSubmitted } from '../notifications/events.js';
+import { decodeDataUrl, safeFileName, sniffFileType } from '../files/files.service.js';
 
 export const EXPENSE_CSV_LIMIT = 10_000;
 const DAY_MS = 86_400_000;
@@ -435,15 +436,9 @@ export async function categoriesForApp(auth: AuthContext): Promise<ExpenseCatego
 /* Attachments                                                         */
 /* ------------------------------------------------------------------ */
 
-/** The file type from its first bytes; the declared type is never trusted. */
-export function sniffAttachment(b: Buffer): ExpenseAttachmentType | null {
-  if (b.length >= 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
-  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
-  if (b.length >= 5 && b.subarray(0, 5).toString('latin1') === '%PDF-') return 'application/pdf';
-  return null;
-}
-
-const safeName = (name: string) => name.replace(/[\\/\u0000-\u001f\u007f]/g, '_').slice(0, 120);
+/** The file type from its first bytes; the declared type is never trusted (shared with file storage). */
+export const sniffAttachment = (b: Buffer) => sniffFileType(b) as ExpenseAttachmentType | null;
+const safeName = safeFileName;
 
 async function storeAttachment(companyId: string, employeeId: string, name: string, buf: Buffer): Promise<ExpenseAttachmentUploadedDTO> {
   if (!buf.length) throw badRequest('The file is empty.', { file: 'The file is empty' });
@@ -460,9 +455,9 @@ async function storeAttachment(companyId: string, employeeId: string, name: stri
 /** Field app: uploads a receipt (data URL) before the claim is submitted. */
 export async function uploadOwnAttachment(auth: AuthContext, input: { name: string; dataUrl: string }) {
   const emp = await ownEmployee(auth);
-  const m = /^data:[\w.+/-]{1,100};base64,([A-Za-z0-9+/=]+)$/.exec(input.dataUrl);
-  if (!m) throw badRequest('Attach a PNG, JPEG or PDF file.', { file: 'Attach a PNG, JPEG or PDF file' });
-  return storeAttachment(auth.companyId, emp.id, input.name, Buffer.from(m[1]!, 'base64'));
+  const buf = decodeDataUrl(input.dataUrl);
+  if (!buf) throw badRequest('Attach a PNG, JPEG or PDF file.', { file: 'Attach a PNG, JPEG or PDF file' });
+  return storeAttachment(auth.companyId, emp.id, input.name, buf);
 }
 
 /* ------------------------------------------------------------------ */

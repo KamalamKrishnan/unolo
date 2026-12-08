@@ -1,4 +1,6 @@
-import { TASK_FILE_FIELD_TYPES, TASK_STATUS_LABELS, type TaskFieldValue, type TaskStatus, type TaskTemplateSections, type TaskValues } from '@fieldops/shared';
+import { useState } from 'react';
+import { MAX_FILES_PER_ITEM, TASK_FILE_FIELD_TYPES, TASK_FILE_PURPOSE, TASK_STATUS_LABELS, type StoredFileDTO, type TaskFieldValue, type TaskStatus, type TaskTemplateSections, type TaskValues } from '@fieldops/shared';
+import { FileList, FileUploadField } from '@/components/files';
 import { Badge, Checkbox, Select, TextField, type BadgeTone } from '@/components/ui';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { dateToKey, keyLabel, keyToDate } from '@/components/attendance';
@@ -38,7 +40,7 @@ function valueText(v: TaskFieldValue | undefined, type: string) {
 }
 
 /** Submitted form, section by section. */
-export function TaskValuesView({ sections, values }: { sections: TaskTemplateSections; values: TaskValues }) {
+export function TaskValuesView({ sections, values, files = {} }: { sections: TaskTemplateSections; values: TaskValues; files?: Record<string, StoredFileDTO[]> }) {
   return (
     <div className="flex flex-col gap-4">
       {sections.map((s) => (
@@ -50,7 +52,9 @@ export function TaskValuesView({ sections, values }: { sections: TaskTemplateSec
               return (
                 <div key={f.id} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3 px-3 py-2 text-sm">
                   <dt className="text-ink-muted">{f.label}</dt>
-                  <dd className="break-words">{isFileField(f.type) ? <span className="text-ink-muted">Needs file storage (not configured)</span> : (text ?? <span className="text-ink-muted">—</span>)}</dd>
+                  <dd className="break-words">
+                    {isFileField(f.type) ? files[f.id]?.length ? <FileList files={files[f.id]!} /> : <span className="text-ink-muted">—</span> : (text ?? <span className="text-ink-muted">—</span>)}
+                  </dd>
                 </div>
               );
             })}
@@ -83,6 +87,8 @@ export function draftToValues(sections: TaskTemplateSections, draft: Draft): Rec
 /** Inputs for a template's fields (used by the device simulator to complete a task). */
 export function TaskValuesForm({ sections, draft, onChange, errors }: { sections: TaskTemplateSections; draft: Draft; onChange: (d: Draft) => void; errors: Record<string, string> }) {
   const set = (id: string, v: string | string[]) => onChange({ ...draft, [id]: v });
+  // Uploaded files per image/file field; the draft keeps their ids.
+  const [uploads, setUploads] = useState<Record<string, StoredFileDTO[]>>({});
   return (
     <div className="flex flex-col gap-5">
       {sections.map((s) => (
@@ -91,11 +97,20 @@ export function TaskValuesForm({ sections, draft, onChange, errors }: { sections
           {s.fields.map((f) => {
             const err = errors[f.id];
             const v = draft[f.id];
-            if (isFileField(f.type))
+            if (f.type === 'image' || f.type === 'file')
               return (
-                <p key={f.id} className="rounded-md bg-gray-50 px-3 py-2 text-sm text-ink-muted">
-                  {f.label}: needs file storage, which isn’t configured. Skipped.
-                </p>
+                <FileUploadField
+                  key={f.id}
+                  label={f.required ? `${f.label} *` : f.label}
+                  purpose={TASK_FILE_PURPOSE[f.type]}
+                  max={MAX_FILES_PER_ITEM}
+                  value={uploads[f.id] ?? []}
+                  onChange={(list) => {
+                    setUploads({ ...uploads, [f.id]: list });
+                    set(f.id, list.map((x) => x.id));
+                  }}
+                  error={err}
+                />
               );
             switch (f.type) {
               case 'dropdown':

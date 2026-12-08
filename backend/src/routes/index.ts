@@ -10,6 +10,7 @@ import { attendance } from './attendance.js';
 import { leaves } from './leaves.js';
 import { dashboard } from './dashboard.js';
 import { tasks } from './tasks.js';
+import { journeys } from './journeys.js';
 import { clients } from './clients.js';
 import { ordersRouter } from './orders.js';
 import { expensesRouter } from './expenses.js';
@@ -17,6 +18,9 @@ import { reportsRouter } from './reports.js';
 import { notificationsRouter } from './notifications.js';
 import { targetsRouter } from './targets.js';
 import { fieldSettingsRouter } from './fieldSettings.js';
+import { filesRouter } from './files.js';
+import { importsRouter } from './imports.js';
+import { announcementsRouter } from './announcements.js';
 
 export const api = Router();
 
@@ -59,6 +63,7 @@ api.use(dashboard);
 
 /* ---------- Tasks ---------- */
 api.use(tasks);
+api.use(journeys);
 api.use(clients);
 api.use(ordersRouter);
 api.use(expensesRouter);
@@ -66,3 +71,6 @@ api.use(reportsRouter);
 api.use(notificationsRouter);
 api.use(targetsRouter);
 api.use(fieldSettingsRouter);
+api.use(filesRouter);
+api.use(importsRouter);
+api.use(announcementsRouter);

@@ -17,6 +17,9 @@ export function createApp() {
   app.use(pinoHttp({ logger, genReqId: (req) => req.id, autoLogging: { ignore: (req) => req.url === '/api/v1/health' } }));
   app.use(helmet());
   app.use(cors({ origin: env.CORS_ORIGINS, credentials: true }));
+  // File uploads (base64 data URLs up to 2 MB) get a larger limit on their route only.
+  app.post('/api/v1/files', express.json({ limit: '3mb' }));
+  app.post('/api/v1/imports/:kind', express.json({ limit: '2mb' }));
   app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
 

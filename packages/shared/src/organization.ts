@@ -261,3 +261,25 @@ export interface OrganizationOptions {
   /** Active employee custom fields, in display order. */
   customFields: CustomFieldDTO[];
 }
+
+/* ------------------------------------------------------------------ */
+/* Hierarchy                                                           */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Organization → Hierarchy: admins (by "reports to") and employees (by reporting manager) as one
+ * tree. Node ids are "u:<userId>" for admin logins and "e:<employeeId>" for employees.
+ */
+export interface OrgChartNode {
+  id: string;
+  kind: 'admin' | 'employee';
+  name: string;
+  /** Employee ID or user code for employees; role name for admins. */
+  sub: string | null;
+  designation: string | null;
+  team: string | null;
+  parentId: string | null;
+}
+export interface OrgChartDTO {
+  nodes: OrgChartNode[];
+}

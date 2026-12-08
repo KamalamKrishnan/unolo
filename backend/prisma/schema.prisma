@@ -61,6 +61,10 @@ model Company {
   integrationLogs        IntegrationLog[]
   communicationRules     CommunicationRule[]
   communicationLogs      CommunicationLog[]
+  storedFiles            StoredFile[]
+  routes                 Route[]
+  pjpRequests            PjpRequest[]
+  announcements          Announcement[]
   tasks                  Task[]
   clients                Client[]
   sites                  Site[]
@@ -236,6 +240,7 @@ model Employee {
   tasks                  Task[]
   orders                 Order[]
   expenseClaims          ExpenseClaim[]
+  pjpRequests            PjpRequest[]
   targets                Target[]
 
   @@index([companyId, deletedAt])
@@ -842,18 +847,24 @@ model Task {
   source         String    @default("panel") @db.VarChar(10)
   /// Form values keyed by template field id, validated by validateTaskValues (packages/shared).
   values         Json      @default("{}")
+  clientId       String?   @db.Uuid
+  /// Set for visits created by an approved journey plan (PJP).
+  pjpRequestId   String?   @db.Uuid
   createdById    String?   @db.Uuid
   updatedById    String?   @db.Uuid
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
   deletedAt      DateTime?
 
-  company  Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  template TaskTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
-  employee Employee?     @relation(fields: [employeeId], references: [id], onDelete: SetNull)
-  team     Team?         @relation(fields: [teamId], references: [id], onDelete: SetNull)
-  orders   Order[]
+  company    Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  template   TaskTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  employee   Employee?     @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  team       Team?         @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  client     Client?       @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  pjpRequest PjpRequest?   @relation(fields: [pjpRequestId], references: [id], onDelete: SetNull)
+  orders     Order[]
 
+  @@index([clientId])
   @@index([companyId, scheduledStart])
   @@index([employeeId, scheduledStart])
   @@index([teamId])
@@ -897,9 +908,11 @@ model Client {
   updatedAt          DateTime  @updatedAt
   deletedAt          DateTime?
 
-  company  Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  template ClientTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
-  orders   Order[]
+  company    Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  template   ClientTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  orders     Order[]
+  tasks      Task[]
+  routeStops RouteStop[]
 
   @@index([companyId, name])
   @@index([companyId, category])
@@ -975,6 +988,7 @@ model Product {
   taxPct             Decimal   @default(0) @db.Decimal(5, 2)
   discountApplicable Boolean   @default(false)
   maxDiscountPct     Decimal   @default(0) @db.Decimal(5, 2)
+  imageFileId        String?   @db.Uuid
   createdById        String?   @db.Uuid
   updatedById        String?   @db.Uuid
   createdAt          DateTime  @default(now())
@@ -982,6 +996,7 @@ model Product {
   deletedAt          DateTime?
 
   company Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  image   StoredFile? @relation(fields: [imageFileId], references: [id], onDelete: SetNull)
   items   OrderItem[]
 
   @@index([companyId, name])
@@ -1357,14 +1372,18 @@ model Target {
 
 /// Settings → Attendance, per team (defaults apply without a row).
 model TeamAttendanceSettings {
-  teamId              String   @id @db.Uuid
-  companyId           String   @db.Uuid
-  punchInsideGeofence Boolean  @default(false)
-  blockEarlyPunchOut  Boolean  @default(false)
-  autoPunchOutHours   Int?
-  requireLocation     Boolean  @default(false)
-  updatedById         String?  @db.Uuid
-  updatedAt           DateTime @updatedAt
+  teamId                        String   @id @db.Uuid
+  companyId                     String   @db.Uuid
+  punchInsideGeofence           Boolean  @default(false)
+  blockEarlyPunchOut            Boolean  @default(false)
+  autoPunchOutHours             Int?
+  requireLocation               Boolean  @default(false)
+  /// Punch-in later than shift start + grace + this many minutes makes the day a half day.
+  halfDayIfLateByMinutes        Int?
+  /// Punch out automatically this many minutes after the scheduled shift end.
+  autoPunchOutAfterShiftMinutes Int?
+  updatedById                   String?  @db.Uuid
+  updatedAt                     DateTime @updatedAt
 
   team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
 
@@ -1530,4 +1549,134 @@ model CommunicationLog {
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@index([companyId, createdAt])
+}
+
+/// Uploaded files kept in the database (shared file storage). A file is a draft until it is attached
+/// to a record (entityType + entityId); drafts are removed after a day. Served only through
+/// GET /files/:id, which checks access to the record it belongs to.
+model StoredFile {
+  id           String    @id @default(uuid()) @db.Uuid
+  companyId    String    @db.Uuid
+  uploadedById String?   @db.Uuid
+  /// leave_attachment | product_image | task_photo | task_file
+  purpose      String    @db.VarChar(30)
+  /// leave | product | task (null while a draft)
+  entityType   String?   @db.VarChar(20)
+  entityId     String?   @db.Uuid
+  name         String    @db.VarChar(120)
+  mime         String    @db.VarChar(40)
+  size         Int
+  sha256       String    @db.VarChar(64)
+  bytes        Bytes
+  createdAt    DateTime  @default(now())
+  attachedAt   DateTime?
+
+  company  Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  products Product[]
+
+  @@index([companyId, entityType, entityId])
+  @@index([uploadedById, entityId])
+  @@index([createdAt])
+}
+
+/// Tasks → Routes: an ordered list of clients to visit.
+model Route {
+  id          String    @id @default(uuid()) @db.Uuid
+  companyId   String    @db.Uuid
+  name        String    @db.VarChar(60)
+  description String?   @db.VarChar(255)
+  active      Boolean   @default(true)
+  createdById String?   @db.Uuid
+  updatedById String?   @db.Uuid
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  company    Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  stops      RouteStop[]
+  pjpEntries PjpEntry[]
+
+  @@index([companyId])
+}
+
+model RouteStop {
+  id       String @id @default(uuid()) @db.Uuid
+  routeId  String @db.Uuid
+  position Int
+  clientId String @db.Uuid
+
+  route  Route  @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@unique([routeId, position])
+  @@index([clientId])
+}
+
+/// Tasks → PJP Requests: an employee's permanent journey plan (a route per day) for approval.
+/// Approving it creates a visit task per stop and day.
+model PjpRequest {
+  id              String    @id @default(uuid()) @db.Uuid
+  companyId       String    @db.Uuid
+  employeeId      String    @db.Uuid
+  fromDate        DateTime  @db.Date
+  toDate          DateTime  @db.Date
+  /// pending | approved | rejected | cancelled
+  status          String    @default("pending") @db.VarChar(10)
+  notes           String?   @db.VarChar(500)
+  submittedById   String?   @db.Uuid
+  decidedById     String?   @db.Uuid
+  decidedAt       DateTime?
+  decisionRemarks String?   @db.VarChar(500)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  company  Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee Employee   @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  entries  PjpEntry[]
+  tasks    Task[]
+
+  @@index([companyId, status, fromDate])
+  @@index([employeeId, fromDate])
+}
+
+model PjpEntry {
+  id      String   @id @default(uuid()) @db.Uuid
+  pjpId   String   @db.Uuid
+  date    DateTime @db.Date
+  routeId String   @db.Uuid
+
+  pjp   PjpRequest @relation(fields: [pjpId], references: [id], onDelete: Cascade)
+  route Route      @relation(fields: [routeId], references: [id], onDelete: Restrict)
+
+  @@unique([pjpId, date])
+  @@index([routeId])
+}
+
+/// System announcement shown to every signed-in user of the company as a modal until dismissed.
+model Announcement {
+  id          String    @id @default(uuid()) @db.Uuid
+  companyId   String    @db.Uuid
+  title       String    @db.VarChar(100)
+  body        String    @db.VarChar(2000)
+  startsAt    DateTime
+  endsAt      DateTime?
+  active      Boolean   @default(true)
+  createdById String?   @db.Uuid
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  company    Company                 @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  dismissals AnnouncementDismissal[]
+
+  @@index([companyId, startsAt])
+}
+
+model AnnouncementDismissal {
+  announcementId String   @db.Uuid
+  userId         String   @db.Uuid
+  dismissedAt    DateTime @default(now())
+
+  announcement Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+
+  @@id([announcementId, userId])
 }

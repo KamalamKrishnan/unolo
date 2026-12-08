@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { fileIdsSchema, type StoredFileDTO } from './files.js';
 import type { Option } from './organization.js';
 import type { EmployeeRef } from './attendance.js';
 import { listQuery, REG_SESSIONS, REG_SESSION_LABELS } from './attendance.js';
@@ -31,6 +32,8 @@ export const leaveRequestInputSchema = z
     toDate: date,
     session: z.enum(LEAVE_SESSIONS).default('full'),
     reason,
+    /** Supporting documents (POST /files with purpose leave_attachment). */
+    attachmentIds: fileIdsSchema,
   })
   .refine((r) => r.fromDate <= r.toDate, { path: ['toDate'], message: 'End date must be on or after the start date' })
   .refine((r) => r.session === 'full' || r.fromDate === r.toDate, { path: ['session'], message: 'A half day must be a single date' })
@@ -69,6 +72,7 @@ export interface LeaveRequestDTO extends Decidable {
   session: LeaveSession;
   /** Working days charged (weekly offs and holidays excluded). */
   days: number;
+  attachments: StoredFileDTO[];
 }
 
 /** What the apply form needs for one employee: their leave types and what is left. */

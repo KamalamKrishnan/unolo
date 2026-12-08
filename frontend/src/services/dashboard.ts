@@ -1,5 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
+  ActivityDTO,
+  SiteAttendanceDTO,
   AttendanceEmployeeOption,
   ComplianceDTO,
   ComplianceNotifyInput,
@@ -64,3 +66,12 @@ export function useNotifyCompliance() {
 }
 
 export const downloadAttendanceStatus = (p: { teamId: string[] }) => downloadFile(`/dashboard/attendance-status.csv${q(p)}`, 'attendance-status.csv');
+
+/* ---------------- Site attendance ---------------- */
+export type SiteAttendanceParams = { date: string; teamId: string[]; search: string };
+export const useSiteAttendance = (p: SiteAttendanceParams) =>
+  useQuery({ queryKey: ['dashboard', 'site-attendance', p], queryFn: ({ signal }) => api.get<SiteAttendanceDTO>('/dashboard/site-attendance' + toQuery(p), signal), placeholderData: keepPreviousData });
+export const downloadSiteAttendance = (p: SiteAttendanceParams) => downloadFile(`/dashboard/site-attendance.csv${toQuery(p)}`, `site-attendance-${p.date}.csv`);
+
+/** Card View badges: today's tasks, orders and expenses per employee. */
+export const useTodayActivity = () => useQuery({ queryKey: ['dashboard', 'activity'], queryFn: ({ signal }) => api.get<ActivityDTO>('/dashboard/activity', signal), refetchInterval: LIVE_REFRESH_MS });

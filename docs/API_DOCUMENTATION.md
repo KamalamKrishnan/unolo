@@ -677,3 +677,80 @@ The signed-in user's own in-app notifications (the bell). Every endpoint needs o
 Recipients must also be active users of the company who can view the category's module and haven't muted it.
 
 **Inferred:** the recipients above, the Orders and Tasks categories, the texts, retention, and polling every 30 s.
+
+## Stage 6: integration endpoints (2026-12-08)
+
+### Shared file storage: `/files`
+
+Files are stored in the database (`StoredFile`); **no external storage provider is configured** and none is assumed. Nothing is ever served from a public URL.
+
+| Method & path | Permission | Notes |
+|---|---|---|
+| `POST /files` `{purpose, name, dataUrl}` | `leave_attachment`: `leaves:create` · `product_image`: `orders:edit` · `task_photo`/`task_file`: `tasks:create` or `tasks:edit` | Returns a **draft** `{id, name, mime, size, url}` (201). Route body limit 3 MB. API keys can't upload |
+| `GET /files/:id` (`?download=1` for attachment) | Signed in | Served only if the caller may see the record it belongs to (below); otherwise **404** (no existence leak) |
+
+- **Validation:** the type comes from the file's bytes (PNG, JPEG, PDF signatures); the declared type and extension are ignored. Per purpose: `product_image` and `task_photo` PNG/JPEG; `leave_attachment` and `task_file` PNG/JPEG/PDF. Size: product image 1 MB, others 2 MB (database CHECK caps every file at 5 MB and `size = octet_length(bytes)`). Names are sanitised (path separators, quotes, control characters).
+- **Drafts:** usable only by the uploader, attached when the record is saved (`setAttachedFiles` inside the record's transaction); someone else's draft, or a file already attached elsewhere, is refused with 400 "Upload the files again". Drafts older than 24 h are deleted; at most 20 waiting drafts per user (429).
+- **Who may download:** leave → `leaves:view` and the employee in the caller's scope; product → `orders:view`; task → `tasks:view` and the task in the caller's task scope; draft → its uploader.
+- **Headers:** `Content-Type` from the stored (sniffed) type, `X-Content-Type-Options: nosniff`, `Cache-Control: private, max-age=300`, a sandboxing CSP for images, `Content-Disposition` with an encoded file name.
+- **Uses:** leave requests `attachmentIds` (≤ 3) → `attachments: StoredFileDTO[]`; products `imageFileId` (omit = keep, `null` = remove; the old file is deleted) → `imageUrl`; task image/file fields take arrays of file ids (≤ 3) on completion → `TaskDetailDTO.files[fieldId]`. Expense receipts keep their own table but share the same sniffing and decoding code.
+
+### Tasks: client link
+
+`POST/PUT /tasks` accept `clientId` (a client the caller can see; 400 otherwise). A blank address/location is filled from the client. `TaskDTO.client: {id, name} | null`; search and CSV include the client name. `GET /tasks/clients?search=` (`tasks:view`) lists up to 500 visible clients for the picker.
+
+### Routes and PJP requests
+
+| Method & path | Permission | Notes |
+|---|---|---|
+| `GET /routes?search&status=active\|inactive\|all&page&pageSize` | `tasks:view` | `RouteDTO` with ordered `stops` (deleted clients drop out) |
+| `GET /routes/:id` | `tasks:view` | |
+| `POST /routes`, `PUT /routes/:id` `{name, description?, active, clientIds[1..25]}` | `tasks:edit` | Names unique per company ignoring case (live routes); stops must be clients the caller can see, no repeats |
+| `DELETE /routes/:id` | `tasks:edit` | Soft delete; 409 while a pending plan uses it |
+| `GET /pjp-requests/options` | `tasks:view` | Active routes with stop counts |
+| `GET /pjp-requests?search&teamId&status&page&pageSize` | `tasks:view` | Employees in scope; each row has `canDecide`, `canCancel` |
+| `POST /pjp-requests` `{employeeId, fromDate, toDate, notes?, entries:[{date, routeId}]}` | `tasks:create` | ≤ 31 days, entries inside the range, one per day, active routes, not starting in the past; 409 if the employee already has a pending/approved plan overlapping it |
+| `POST /pjp-requests/:id/decision` `{decision: approve\|reject, remarks?}` | `tasks:edit` | Not your own plan. Approval creates tasks (below) and returns `{pjp, tasksCreated}`; 409 if no longer pending |
+| `POST /pjp-requests/:id/cancel` | `tasks:view` + submitter, the employee, or `tasks:edit` | Pending only |
+
+**Inferred:** approval creates one task per route stop for each planned day from today on, from 09:00 in 30-minute slots in route order, `source: "pjp"`, linked to the client and the plan, with the client's address/location; the employee is notified (`task.assigned`).
+
+### Attendance rules additions
+
+`/settings/attendance/:teamId` gains `halfDayIfLateByMinutes` (1–600 or null) and `autoPunchOutAfterShiftMinutes` (0–720 or null). Muster cells gain `lateMinutes` (minutes after shift start + the shift's grace; null when on time or no shift).
+
+- **Half day if late:** a worked day whose first punch-in is later than shift start + grace by more than the limit is `HD` (overrides, leave and holidays still win).
+- **Automatic punch out after shift end:** the 15-minute job adds an `OUT` (source `auto`) at scheduled shift end + N minutes for a punch-in still open after that time; days without a shift, and punch-ins after that time, are left to the hours-based rule.
+
+### Dashboard additions
+
+| Method & path | Permission | Notes |
+|---|---|---|
+| `GET /dashboard/site-attendance?date&teamId&search` | `dashboard:view` | `{siteCount, sitesVisited, employeesSeen, rows[], truncated}`; clients in the caller's client scope with a location; employees in scope |
+| `GET /dashboard/site-attendance.csv` | `dashboard:export` | Audited |
+| `GET /dashboard/activity` | `dashboard:view` | Today's tasks (`{total, completed}`), orders and expense claims per employee; each module only if the caller can view it |
+
+**Inferred (site attendance):** a GPS-on location sample or a punch location within the client's radius counts as presence; one row per employee and site (first/last seen, minutes between, samples); at most 100,000 samples per day.
+
+### CSV imports: `/imports/:kind` (`employees`, `clients`, `products`)
+
+| Method & path | Permission | Notes |
+|---|---|---|
+| `GET /imports/:kind/template` | `organization:create` / `clients:create` / `orders:edit` | Header plus a synthetic example row |
+| `POST /imports/:kind` `{csv, dryRun=true}` | same | Route body limit 2 MB; text ≤ ~1 MB; ≤ 500 rows. Returns `ImportResultDTO {total, valid, created, errors[{row, column, message}], preview}` |
+
+Headers are matched by name (any order, case-insensitive). Each row is mapped to the same input schema as the form and saved through the same service, so every form rule applies. **Nothing is saved unless every row is valid**; a row that fails at save time (e.g. a duplicate created meanwhile) is reported and the rest are kept. Duplicates within the file and against existing records are reported per row. Employees: team/designation by name, reporting manager by login email; **Inferred:** imported employees get no login. Clients: **Inferred:** visibility "everyone", template fields not imported. API keys can't import. Successful imports are audited (`import.<kind>`).
+
+### Organization hierarchy: `GET /organization/hierarchy`
+
+`organization:view`. `{nodes: OrgChartNode[]}`: active admin logins (`u:<userId>`, parent = "reports to") and active employees (`e:<employeeId>`, parent = reporting manager). A user with an employee record appears once, as the employee. Reporting cycles are cut so every node has a root.
+
+### Announcements
+
+| Method & path | Permission | Notes |
+|---|---|---|
+| `GET /settings/announcements` | `settings:view` | With `state` (`live`, `scheduled`, `ended`, `off`) and `dismissedCount` |
+| `POST /settings/announcements`, `PUT /settings/announcements/:id` `{title, body, startsAt, endsAt?, active}` | `settings:edit` | `endsAt` after `startsAt` (also a DB CHECK); audited |
+| `DELETE /settings/announcements/:id` | `settings:edit` | |
+| `GET /announcements/live` | Signed in | Active, inside the window, not dismissed by the caller; newest first, at most 5 |
+| `POST /announcements/:id/dismiss` | Signed in | "Don't show again" for the caller (204) |

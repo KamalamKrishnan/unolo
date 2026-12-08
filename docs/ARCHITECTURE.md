@@ -90,5 +90,12 @@ Business events: the notification events (`services/notifications/events.ts`) ca
 
 Per-team field settings live in `TeamAttendanceSettings`, `TeamLocationSettings`, `TeamOdometerSettings` (one row per team; defaults from `@fieldops/shared` when absent). `Company.complianceBadDaysLimit` holds the compliance threshold. Client templates: `ClientTemplate`, `ClientTemplateMapping`, `Client.templateId` / `templateValues`.
 
+## File storage, imports and journeys (added 2026-12-08, Stage 6)
+- **Shared file storage** (`services/files/files.service.ts`, `routes/files.ts`): `StoredFile` rows hold the bytes in PostgreSQL (`bytea`) because no external storage provider is configured; swapping in object storage later only changes `storeFile`/`readFile`. Upload → draft (uploader-only) → attached inside the owning record's transaction (`setAttachedFiles`, entity `leave` | `product` | `task`) → downloaded through `GET /files/:id`, which re-checks access to the owning record on every request. Types are sniffed from bytes; per-purpose rules live in `@fieldops/shared` (`FILE_RULES`) and are enforced again by DB CHECKs. Expense receipts (`ExpenseAttachment`, Stage 1) keep their own table but reuse the same sniff/decode helpers. Frontend: `components/files` (`FileUploadField`, `ImageField`, `FileList`, `Thumb`).
+- **CSV imports** (`services/imports/imports.service.ts`, `routes/imports.ts`, `components/imports`): one engine for employees, clients and products; `parseCsv`/templates in `@fieldops/shared/imports`. Rows go through the form's zod schema and the module's own create service.
+- **Routes / PJP** (`services/tasks/routes.service.ts`, `routes/journeys.ts`): `Route` + `RouteStop` (ordered clients), `PjpRequest` + `PjpEntry` (one route per day). Approval writes `Task` rows (`source = 'pjp'`, `clientId`, `pjpRequestId`).
+- **Announcements**: `Announcement` + `AnnouncementDismissal` (per user); modal mounted in `layouts/AppLayout.tsx`.
+- **Attendance rules**: `TeamAttendanceSettings.halfDayIfLateByMinutes` is applied in the muster engine (`computeDay`, via `loadCalendar`); `autoPunchOutAfterShiftMinutes` by `runShiftEndPunchOut` in the 15-minute auto punch-out job.
+
 ## Documented deviations from reference
 1. Google Maps → Leaflet/OSM. 2. Firestore realtime → 30s polling. 3. June AI assistant, SMS, SSO, Chats, Support widget, Billing → out of scope phase 1. 4. Fonts: Inter instead of proprietary SF UI Text. 5. Original branding.

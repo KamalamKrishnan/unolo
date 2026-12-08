@@ -72,10 +72,12 @@ async function setup() {
 }
 
 type Agent = Awaited<ReturnType<typeof loginAs>>;
+const PHOTO_ID = '11111111-1111-4111-8111-111111111111';
+const PNG = `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]).toString('base64')}`;
 const newTask = (agent: Agent, body: object) => agent.post('/api/v1/tasks', { date: today(), startTime: '10:00', endTime: '11:00', ...body });
 
 describe('task form values', () => {
-  it('checks each field type, requires required fields and skips file fields', () => {
+  it('checks each field type, requires required fields and takes file ids for image fields', () => {
     const ok = validateTaskValues(SECTIONS, {
       fcond00001: 'Good',
       fqty000001: '12.5',
@@ -84,14 +86,15 @@ describe('task form values', () => {
       fphone0001: '+91 98765-43210',
       fdate00001: '2026-12-31',
       ftime00001: '09:30',
-      fphoto0001: 'ignored',
+      fphoto0001: [PHOTO_ID, PHOTO_ID],
       unknown: 'dropped',
     });
     expect(ok.errors).toEqual({});
-    expect(ok.values).toEqual({ fcond00001: 'Good', fqty000001: 12.5, fitems0001: ['A', 'B'], fspot00001: { lat: 12.9, lng: 77.6 }, fphone0001: '+919876543210', fdate00001: '2026-12-31', ftime00001: '09:30' });
+    expect(ok.values).toEqual({ fcond00001: 'Good', fqty000001: 12.5, fitems0001: ['A', 'B'], fspot00001: { lat: 12.9, lng: 77.6 }, fphone0001: '+919876543210', fdate00001: '2026-12-31', ftime00001: '09:30', fphoto0001: [PHOTO_ID] });
 
     const bad = validateTaskValues(SECTIONS, { fqty000001: 'many', fitems0001: ['C'], fspot00001: { lat: 120, lng: 0 }, fphone0001: '12', fdate00001: '31-12-2026', ftime00001: '25:00' });
-    expect(Object.keys(bad.errors).sort()).toEqual(['fcond00001', 'fdate00001', 'fitems0001', 'fphone0001', 'fqty000001', 'fspot00001', 'ftime00001']);
+    expect(Object.keys(bad.errors).sort()).toEqual(['fcond00001', 'fdate00001', 'fitems0001', 'fphone0001', 'fphoto0001', 'fqty000001', 'fspot00001', 'ftime00001']);
+    expect(validateTaskValues(SECTIONS, { fphoto0001: ['not-a-uuid'] }).errors.fphoto0001).toBe('Attach at most 3 files');
     expect(bad.errors.fcond00001).toBe('Condition is required');
     expect(validateTaskValues(SECTIONS, { fcond00001: 'Maybe' }).errors.fcond00001).toBe('Choose one of the options');
   });
@@ -214,9 +217,21 @@ describe('field app', () => {
     const missing = await mpAgent.post(`/api/v1/tracking/tasks/${own.id}/complete`, { values: { fqty000001: 'x' } });
     expect(missing.status).toBe(400);
     expect(missing.body.error.fields).toMatchObject({ 'values.fcond00001': 'Condition is required', 'values.fqty000001': 'Enter a number' });
-    const done = await mpAgent.post(`/api/v1/tracking/tasks/${own.id}/complete`, { values: { fcond00001: 'Good', fqty000001: 4 } });
+    // Photo fields take uploaded drafts; someone else's draft is refused.
+    const adminPhoto = (await adminAgent.post('/api/v1/files', { purpose: 'task_photo', name: 'a.png', dataUrl: PNG })).body as { id: string };
+    const notMine = await mpAgent.post(`/api/v1/tracking/tasks/${own.id}/complete`, { values: { fcond00001: 'Good', fphoto0001: [adminPhoto.id] } });
+    expect(notMine.status).toBe(400);
+    const photo = await mpAgent.post('/api/v1/files', { purpose: 'task_photo', name: 'shelf.png', dataUrl: PNG });
+    expect(photo.status).toBe(201);
+    const done = await mpAgent.post(`/api/v1/tracking/tasks/${own.id}/complete`, { values: { fcond00001: 'Good', fqty000001: 4, fphoto0001: [photo.body.id] } });
     expect(done.status).toBe(200);
-    expect(done.body).toMatchObject({ status: 'completed', values: { fcond00001: 'Good', fqty000001: 4 }, valueCount: 2, durationMinutes: expect.any(Number) });
+    expect(done.body).toMatchObject({ status: 'completed', values: { fcond00001: 'Good', fqty000001: 4 }, valueCount: 3, durationMinutes: expect.any(Number) });
+    expect(done.body.files.fphoto0001).toEqual([expect.objectContaining({ id: photo.body.id, name: 'shelf.png', mime: 'image/png' })]);
+    // The attached photo is served to anyone who can see the task, with safe headers.
+    const served = await adminAgent.get(`/api/v1/files/${photo.body.id}`);
+    expect(served.status).toBe(200);
+    expect(served.headers['x-content-type-options']).toBe('nosniff');
+    expect(served.headers['cache-control']).toContain('private');
     expect((await mpAgent.post(`/api/v1/tracking/tasks/${own.id}/complete`, { values: { fcond00001: 'Good' } })).status).toBe(409);
 
     // Open team task: starting it makes it the starter's.
@@ -228,6 +243,17 @@ describe('field app', () => {
     // Device simulator (enabled in tests): an admin acts as the assignee.
     expect((await adminAgent.post(`/api/v1/tasks/${theirs.id}/simulate`, { action: 'start' })).body).toMatchObject({ status: 'in_progress' });
     expect((await adminAgent.post(`/api/v1/tasks/${theirs.id}/simulate`, { action: 'complete', values: {} })).body).toMatchObject({ status: 'completed' });
+  });
+
+  it('links a task to a visible client and fills its address and location', async () => {
+    const { adminAgent, rep } = await setup();
+    const client = (await adminAgent.post('/api/v1/clients', { name: 'Sunrise Traders', contactName: 'Ravi', address: '12 Market Road', lat: 18.52, lng: 73.85 })).body as { id: string };
+    const t = await newTask(adminAgent, { employeeId: rep.id, clientId: client.id });
+    expect(t.status).toBe(201);
+    expect(t.body).toMatchObject({ client: { id: client.id, name: 'Sunrise Traders' }, address: '12 Market Road', lat: 18.52, lng: 73.85 });
+    const picks = (await adminAgent.get('/api/v1/tasks/clients?search=sunrise')).body as { id: string }[];
+    expect(picks.map((c) => c.id)).toEqual([client.id]);
+    expect((await newTask(adminAgent, { employeeId: rep.id, clientId: '22222222-2222-4222-8222-222222222222' })).status).toBe(400);
   });
 });
 

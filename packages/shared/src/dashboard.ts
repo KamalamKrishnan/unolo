@@ -240,3 +240,52 @@ export interface ComplianceNotifyResult {
   /** Already reminded within NOTIFY_COOLDOWN_MINUTES, or not visible to the caller. */
   skipped: number;
 }
+
+/* ------------------------------------------------------------------ */
+/* Site attendance                                                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Dashboard → Site Attendance (Inferred): who was at which client site on a day, from location
+ * samples and punch locations within the site's radius (Clients & Sites).
+ */
+export const siteAttendanceQuerySchema = z.object({
+  date: z.iso.date('Choose a date'),
+  teamId: teamIds,
+  search: z.string().trim().max(100).optional().default(''),
+});
+export type SiteAttendanceQuery = z.output<typeof siteAttendanceQuerySchema>;
+
+export interface SiteVisitRow {
+  client: { id: string; name: string; code: string | null; address: string | null; lat: number; lng: number; radius: number };
+  employee: EmployeeRef;
+  team: string | null;
+  /** Local times (company timezone), "HH:MM". */
+  firstSeen: string;
+  lastSeen: string;
+  /** Between the first and last sample at the site. */
+  minutes: number;
+  samples: number;
+}
+
+export interface SiteAttendanceDTO {
+  date: string;
+  /** Sites with a location the caller can see. */
+  siteCount: number;
+  sitesVisited: number;
+  employeesSeen: number;
+  rows: SiteVisitRow[];
+  /** Too many samples to scan: only the first part of the day was used. */
+  truncated: boolean;
+}
+
+/** Dashboard → Card View badges: today's activity per employee. Modules the caller can't view are left out. */
+export interface EmployeeActivity {
+  tasks?: { total: number; completed: number };
+  orders?: number;
+  expenses?: number;
+}
+export interface ActivityDTO {
+  date: string;
+  employees: Record<string, EmployeeActivity>;
+}

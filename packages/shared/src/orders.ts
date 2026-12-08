@@ -154,6 +154,8 @@ export const productInputSchema = z
     taxPct: z.preprocess((v) => (v === '' ? null : v), percent('a tax %').nullish()),
     discountApplicable: z.boolean().default(false),
     maxDiscountPct: z.preprocess((v) => (v === '' ? null : v), percent('a max discount %').nullish()),
+    /** Shared file storage (purpose product_image). Left out = keep the current image; null removes it. */
+    imageFileId: z.uuid('Upload the image again').nullish(),
   })
   .superRefine((p, ctx) => {
     if (p.taxApplicable && (p.taxPct == null || p.taxPct === '0.00')) ctx.addIssue({ code: 'custom', path: ['taxPct'], message: 'Enter a tax % above 0' });
@@ -179,6 +181,8 @@ export interface ProductDTO {
   taxPct: string;
   discountApplicable: boolean;
   maxDiscountPct: string;
+  /** Authenticated image URL, or null. */
+  imageUrl: string | null;
   createdBy: string | null;
   createdAt: string;
   updatedAt: string;

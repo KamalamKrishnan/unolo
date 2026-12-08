@@ -23,6 +23,7 @@ const AdminsPage = lazy(() => import('@/pages/organization/AdminsPage'));
 const RolesPage = lazy(() => import('@/pages/organization/RolesPage'));
 const DesignationsPage = lazy(() => import('@/pages/organization/SimpleListPages').then((m) => ({ default: m.DesignationsPage })));
 const TeamsPage = lazy(() => import('@/pages/organization/SimpleListPages').then((m) => ({ default: m.TeamsPage })));
+const HierarchyPage = lazy(() => import('@/pages/organization/HierarchyPage'));
 
 const AccountSettingsPage = lazy(() => import('@/pages/settings/AccountModulesPages').then((m) => ({ default: m.AccountSettingsPage })));
 const ModulesSettingsPage = lazy(() => import('@/pages/settings/AccountModulesPages').then((m) => ({ default: m.ModulesSettingsPage })));
@@ -30,6 +31,7 @@ const CustomFieldsSettingsPage = lazy(() => import('@/pages/settings/ListSetting
 const SiteTypesSettingsPage = lazy(() => import('@/pages/settings/ListSettingsPages').then((m) => ({ default: m.SiteTypesSettingsPage })));
 const ExpenseSettingsPage = lazy(() => import('@/pages/settings/ListSettingsPages').then((m) => ({ default: m.ExpenseSettingsPage })));
 const ApiTokensSettingsPage = lazy(() => import('@/pages/settings/ListSettingsPages').then((m) => ({ default: m.ApiTokensSettingsPage })));
+const AnnouncementsSettingsPage = lazy(() => import('@/pages/settings/AnnouncementsSettingsPage').then((m) => ({ default: m.AnnouncementsSettingsPage })));
 const LeavesHolidaysSettingsPage = lazy(() => import('@/pages/settings/LeavesHolidaysPage'));
 const TaskTemplatesSettingsPage = lazy(() => import('@/pages/settings/TaskTemplatesPages').then((m) => ({ default: m.TaskTemplatesSettingsPage })));
 const TaskTemplateBuilderPage = lazy(() => import('@/pages/settings/TaskTemplatesPages').then((m) => ({ default: m.TaskTemplateBuilderPage })));
@@ -56,8 +58,11 @@ const LiveLocationPage = lazy(() => import('@/pages/dashboard/LiveLocationPage')
 const TimelinePage = lazy(() => import('@/pages/dashboard/TimelinePage'));
 const CardViewPage = lazy(() => import('@/pages/dashboard/CardViewPage'));
 const CompliancePage = lazy(() => import('@/pages/dashboard/CompliancePage'));
+const SiteAttendancePage = lazy(() => import('@/pages/dashboard/SiteAttendancePage'));
 const TasksOverviewPage = lazy(() => import('@/pages/tasks/OverviewPage'));
 const TasksManagementPage = lazy(() => import('@/pages/tasks/ManagementPage'));
+const TasksRoutesPage = lazy(() => import('@/pages/tasks/RoutesPage'));
+const PjpRequestsPage = lazy(() => import('@/pages/tasks/PjpRequestsPage'));
 const ClientsPage = lazy(() => import('@/pages/clients/ClientsPage'));
 const SitesPage = lazy(() => import('@/pages/clients/SitesPage'));
 const GeofencesPage = lazy(() => import('@/pages/clients/GeofencesPage'));
@@ -81,8 +86,11 @@ const SCREENS: Record<string, () => ReactNode> = {
   '/dashboard/timeline': () => <TimelinePage />,
   '/dashboard/card-view': () => <CardViewPage />,
   '/dashboard/compliance': () => <CompliancePage />,
+  '/dashboard/site-attendance': () => <SiteAttendancePage />,
   '/tasks': () => <TasksOverviewPage />,
   '/tasks/management': () => <TasksManagementPage />,
+  '/tasks/routes': () => <TasksRoutesPage />,
+  '/tasks/pjp-requests': () => <PjpRequestsPage />,
   '/clients-sites/clients': () => <ClientsPage />,
   '/clients-sites/sites': () => <SitesPage />,
   '/clients-sites/geofences': () => <GeofencesPage />,
@@ -114,6 +122,7 @@ const SCREENS: Record<string, () => ReactNode> = {
   '/settings/site-types': () => <SiteTypesSettingsPage />,
   '/settings/expense': () => <ExpenseSettingsPage />,
   '/settings/api-tokens': () => <ApiTokensSettingsPage />,
+  '/settings/announcements': () => <AnnouncementsSettingsPage />,
   '/settings/leaves-holidays': () => <LeavesHolidaysSettingsPage />,
   '/settings/tasks': () => <TaskTemplatesSettingsPage />,
   '/settings/attendance': () => <AttendanceRulesSettingsPage />,
@@ -128,6 +137,7 @@ const SCREENS: Record<string, () => ReactNode> = {
   '/organization/roles': () => <RolesPage />,
   '/organization/designations': () => <DesignationsPage />,
   '/organization/teams': () => <TeamsPage />,
+  '/organization/hierarchy': () => <HierarchyPage />,
 };
 
 /** Full-page routes outside the module tab bar (create/edit pages), each with its own permission. */

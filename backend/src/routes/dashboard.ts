@@ -6,6 +6,7 @@ import {
   deviceReportSchema,
   liveQuerySchema,
   locationUploadSchema,
+  siteAttendanceQuerySchema,
   timelineQuerySchema,
   workingHoursQuerySchema,
   type Permission,
@@ -19,6 +20,8 @@ import { timeline } from '../services/dashboard/timeline.service.js';
 import { compliance, notify } from '../services/dashboard/compliance.service.js';
 import * as tracking from '../services/dashboard/tracking.service.js';
 import { employeeOptions } from '../services/attendance/shifts.service.js';
+import { siteAttendance, siteAttendanceCsv } from '../services/dashboard/siteAttendance.service.js';
+import { todayActivity } from '../services/dashboard/activity.service.js';
 
 /**
  * Dashboard API (read side) and the tracking API the mobile app writes to.
@@ -55,6 +58,20 @@ dashboard.get('/dashboard/attendance-status.csv', can('dashboard:export'), valid
   await log(req, 'dashboard.attendance_status.export', {});
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="attendance-status-${today}.csv"`);
+  res.send(csv);
+});
+dashboard.get('/dashboard/activity', can('dashboard:view'), async (req: Request, res: Response) => {
+  res.json(await todayActivity(ctx(req).auth));
+});
+dashboard.get('/dashboard/site-attendance', can('dashboard:view'), validateQuery(siteAttendanceQuerySchema), async (req: Request, res: Response) => {
+  res.json(await siteAttendance(ctx(req).auth, q(res, siteAttendanceQuerySchema)));
+});
+dashboard.get('/dashboard/site-attendance.csv', can('dashboard:export'), validateQuery(siteAttendanceQuerySchema), async (req: Request, res: Response) => {
+  const query = q(res, siteAttendanceQuerySchema);
+  const { csv, count } = await siteAttendanceCsv(ctx(req).auth, query);
+  await log(req, 'dashboard.site_attendance.export', { date: query.date, count });
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="site-attendance-${query.date}.csv"`);
   res.send(csv);
 });
 dashboard.get('/dashboard/timeline', can('dashboard:view'), validateQuery(timelineQuerySchema), async (req: Request, res: Response) => {

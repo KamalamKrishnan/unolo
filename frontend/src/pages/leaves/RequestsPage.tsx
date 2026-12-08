@@ -11,6 +11,8 @@ import { Can, usePermissions } from '@/hooks/usePermission';
 import { useListState } from '@/hooks/useListState';
 import { applyApiErrors } from '@/lib/forms';
 import { formatDate } from '@/lib/format';
+import { FileList, FileUploadField } from '@/components/files';
+import type { StoredFileDTO } from '@fieldops/shared';
 import { useApplyLeave, useCancelLeave, useDecideLeave, useLeaveEmployees, useLeaveOptions, useLeavePreview, useLeaveRequests } from '@/services/leaves';
 
 type In = z.input<typeof leaveRequestInputSchema>;
@@ -26,12 +28,14 @@ function ApplyModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const employees = useLeaveEmployees(open && pickEmployee);
   const apply = useApplyLeave();
   const [formError, setFormError] = useState<string | null>(null);
+  const [files, setFiles] = useState<StoredFileDTO[]>([]);
   const { register, control, handleSubmit, reset, setError, setValue, formState } = useForm<In, unknown, Out>({ resolver: zodResolver(leaveRequestInputSchema) });
   const [employeeId, leaveTypeId, fromDate, toDate, session] = useWatch({ control, name: ['employeeId', 'leaveTypeId', 'fromDate', 'toDate', 'session'] });
 
   useEffect(() => {
     if (!open) return;
     setFormError(null);
+    setFiles([]);
     const start = addDaysKey(today, 1);
     reset({ employeeId: undefined, leaveTypeId: undefined, fromDate: start, toDate: start, session: 'full', reason: '' });
   }, [open, reset, today]);
@@ -62,11 +66,12 @@ function ApplyModal({ open, onClose }: { open: boolean; onClose: () => void }) {
       return;
     }
     try {
-      const r = await apply.mutateAsync(pickEmployee ? v : { ...v, employeeId: undefined });
+      const input = { ...v, attachmentIds: files.map((f) => f.id) };
+      const r = await apply.mutateAsync(pickEmployee ? input : { ...input, employeeId: undefined });
       toast.success('Leave applied', `${r.employee.name} · ${daysLabel(r.days)} of ${r.leaveType.name}`);
       onClose();
     } catch (e) {
-      setFormError(applyApiErrors(e, setError, ['employeeId', 'leaveTypeId', 'fromDate', 'toDate', 'session', 'reason']));
+      setFormError(applyApiErrors(e, setError, ['employeeId', 'leaveTypeId', 'fromDate', 'toDate', 'session', 'reason', 'attachmentIds']));
     }
   });
 
@@ -198,6 +203,7 @@ function ApplyModal({ open, onClose }: { open: boolean; onClose: () => void }) {
           </p>
         )}
         <TextareaField label="Reason" required rows={3} maxLength={255} showCount error={formState.errors.reason?.message} {...register('reason')} />
+        <FileUploadField label="Supporting documents" purpose="leave_attachment" value={files} onChange={setFiles} error={formState.errors.attachmentIds?.message} />
       </form>
     </Modal>
   );
@@ -232,7 +238,17 @@ export default function LeaveRequestsPage() {
       },
       { id: 'session', header: 'Session', enableSorting: false, cell: ({ row }) => <span className="whitespace-nowrap">{LEAVE_SESSION_LABELS[row.original.session]}</span> },
       { id: 'type', header: 'Leave Type', enableSorting: false, cell: ({ row }) => <span className="whitespace-nowrap">{row.original.leaveType.name}</span> },
-      { id: 'reason', header: 'Reason', enableSorting: false, cell: ({ row }) => <span className="line-clamp-2 max-w-[220px]">{row.original.reason}</span> },
+      {
+        id: 'reason',
+        header: 'Reason',
+        enableSorting: false,
+        cell: ({ row }) => (
+          <div className="flex max-w-[260px] flex-col gap-1">
+            <span className="line-clamp-2">{row.original.reason}</span>
+            <FileList files={row.original.attachments} />
+          </div>
+        ),
+      },
       { id: 'remarks', header: 'Remarks', enableSorting: false, cell: ({ row }) => <span className="line-clamp-2 max-w-[220px]">{row.original.remarks ?? '—'}</span> },
       { id: 'submitted', header: 'Submission Date', enableSorting: false, cell: ({ row }) => <span className="whitespace-nowrap">{formatDate(row.original.submittedAt, 'dd-MM-yyyy HH:mm')}</span> },
       { id: 'pendingWith', header: 'Pending With', enableSorting: false, cell: ({ row }) => pendingWithLabel(row.original) },

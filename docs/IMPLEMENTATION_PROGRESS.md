@@ -734,6 +734,25 @@ This development machine has 7.7 GB RAM with about 0.5 GB free during test runs.
 - Tests written, not run: `backend/test/fieldSettings.test.ts` (team settings and permissions, device config, tracking off, punch rules, auto punch out, compliance limit, templates and convert, webhook signing/retry/replay against a local receiver, communication rules) and `frontend/src/pages/settings/fieldSettings.test.tsx` (Integrations not configured, Communication Rules channels, Attendance save).
 - **Not run:** no test suites and no E2E, per the user's instruction (2026-12-08). The migration is applied to the development database only.
 
+### Second pass and cross-module integration: what was built (2026-12-08, branch `stage-8-integration`)
+- **Shared file storage** (database-backed; no external provider is configured or assumed): upload drafts, attach on save, authenticated download that re-checks access to the owning record (404 otherwise), type sniffed from bytes, per-purpose size/type limits, sanitised names, `nosniff` / private caching / sandbox CSP, draft clean-up (24 h) and a per-user draft cap. Expense receipts reuse the same helpers.
+  - Uses: **leave attachments** (≤ 3, PNG/JPEG/PDF), **SKU/product images** (PNG/JPEG 1 MB, thumbnail in the list), **task photo and file fields** (filled at completion; shown in the task drawer).
+- **Tasks:** client association (picker, address/location fill-in, Client in the drawer and CSV); **Routes** (ordered client stops, active, unique names) and **PJP Requests** (plan a route per day for ≤ 31 days, approve/reject/cancel; approval creates visit tasks, Inferred schedule 09:00 + 30-minute slots).
+- **Attendance:** Half day if late (uses the shift's grace minutes; `lateMinutes` on muster cells and in the tooltip) and Automatic punch out after shift end (15-minute job).
+- **Dashboard:** Expense Overview card, Site Attendance page (list, map, CSV; Inferred presence rule), Card View activity badges (permission-aware).
+- **Organization:** Employee CSV import, Hierarchy page (admins + employees by reporting line).
+- **CSV imports** (one engine): employees, clients, products — template, check, import; all-or-nothing validation, per-row errors, form schemas and services reused.
+- **System announcements:** Settings → Announcements and the modal ("Close" for the session, "Don't show again" per user).
+- **Database:** migration `20261208065138_integration_files_routes` (`StoredFile`, `Route`, `RouteStop`, `PjpRequest`, `PjpEntry`, `Announcement`, `AnnouncementDismissal`, `Task.clientId/pjpRequestId`, `Product.imageFileId`, two team attendance columns) with CHECKs on purposes, MIME types, sizes, entity pairing, stop positions, PJP status/date span, announcement window and the late/auto-out ranges; a unique live route name index.
+- **Removed placeholders:** "Needs file storage (not configured)" on task fields, the disabled employee upload button, the SKU image note, and the "planned" markers on Routes, PJP Requests and Site Attendance.
+- **Inferred:** PJP task schedule; site presence rule; activity badges chosen; imported employees get no login and imported clients are visible to everyone; announcements managed in Settings.
+- **Not built / deferred:** leave-balance CSV upload; client template fields in the client import; Photos Archive report (task photos now exist; the report still lists it as unavailable); notifications for PJP decisions; an external object-storage provider.
+
+### Second pass and cross-module integration: verification
+- Typecheck clean (shared, backend, frontend); `@fieldops/shared` rebuilt; production builds of frontend and backend run (see the stage report).
+- Tests written, not run: `backend/test/integration.test.ts` (file type/size/permission/draft privacy and unauthenticated access, leave attachment access control, product image keep/remove, routes and PJP approval creating tasks, late half day and shift-end auto punch out, site attendance and CSV, activity, CSV imports for products and employees, hierarchy, announcements), additions to `backend/test/tasks.test.ts` (photo fields and file access, client link), `packages/shared/src/imports.test.ts` (CSV parser, templates, route/PJP schemas), `frontend/src/components/announcements/announcements.test.tsx`. `backend/test/helpers.ts` truncates the new tables.
+- **Not run:** no test suites and no E2E, per the user's instruction (2026-12-08). The migration is applied to the development database only.
+
 ## Stage 7: Functional verification
 ## Stage 8: Visual refinement
 ## Stage 9: Production readiness

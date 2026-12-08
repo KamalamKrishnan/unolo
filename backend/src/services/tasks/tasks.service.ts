@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import {
   TASK_ASSIGNEE_LABELS,
   TASK_FILE_FIELD_TYPES,
+  TASK_FILE_PURPOSE,
   TASK_SOURCE_LABELS,
   TASK_STATUS_LABELS,
   validateTaskValues,
@@ -21,6 +22,8 @@ import {
   type TaskStatus,
   type TaskTemplateSections,
   type TaskValues,
+  type ClientPickDTO,
+  type StoredFileDTO,
 } from '@fieldops/shared';
 import { prisma } from '../../db.js';
 import type { AuthContext } from '../../middleware/auth.js';
@@ -30,6 +33,8 @@ import { toCsv } from '../../utils/csv.js';
 import { companyTz, employeeRef, employeeScope } from '../attendance/engine.js';
 import { moment } from '../dashboard/live.service.js';
 import { tasksAssigned } from '../notifications/events.js';
+import { filesOf, setAttachedFiles } from '../files/files.service.js';
+import { clientScope } from '../clients/clients.service.js';
 
 /** Upper bound for one CSV export. */
 export const TASK_CSV_LIMIT = 10_000;
@@ -84,6 +89,7 @@ function searchWhere(search: string): Prisma.TaskWhereInput[] {
         { internalId: { contains: t, mode: 'insensitive' } },
         { template: { name: { contains: t, mode: 'insensitive' } } },
         { address: { contains: t, mode: 'insensitive' } },
+        { client: { name: { contains: t, mode: 'insensitive' } } },
       ],
     }));
 }
@@ -108,6 +114,7 @@ export async function listWhere(auth: AuthContext, q: Omit<TaskQuery, 'page' | '
 export const taskInclude = {
   template: { select: { id: true, name: true, sections: true } },
   team: { select: { id: true, name: true } },
+  client: { select: { id: true, name: true } },
   employee: { select: { id: true, firstName: true, lastName: true, internalId: true, userCode: true, userId: true, teamId: true, team: { select: { id: true, name: true } } } },
 } satisfies Prisma.TaskInclude;
 type TaskRow = Prisma.TaskGetPayload<{ include: typeof taskInclude }>;
@@ -137,6 +144,7 @@ function toDTO(r: TaskRow, tz: string, now: Date, names: Map<string, string>): T
     completedAt: r.completedAt ? moment(r.completedAt, tz) : null,
     startDelayMinutes: r.startedAt && r.startedAt > r.scheduledStart ? minutesBetween(r.scheduledStart, r.startedAt) : null,
     durationMinutes: r.startedAt && r.completedAt ? minutesBetween(r.startedAt, r.completedAt) : null,
+    client: r.client,
     address: r.address,
     lat: r.lat,
     lng: r.lng,
@@ -159,9 +167,20 @@ export async function toDTOs(rows: TaskRow[], tz: string) {
 
 const sectionsOf = (r: TaskRow): TaskTemplateSections => (r.template?.sections as TaskTemplateSections | undefined) ?? [];
 
+/** Image/file field values are stored-file ids; resolves them to the task's attached files. */
+async function filesByField(r: TaskRow): Promise<Record<string, StoredFileDTO[]>> {
+  const fileFields = sectionsOf(r).flatMap((s) => s.fields).filter((f) => TASK_FILE_FIELD_TYPES.includes(f.type));
+  if (!fileFields.length) return {};
+  const attached = new Map(((await filesOf('task', [r.id])).get(r.id) ?? []).map((f) => [f.id, f]));
+  const values = (r.values ?? {}) as Record<string, unknown>;
+  return Object.fromEntries(
+    fileFields.map((f) => [f.id, (Array.isArray(values[f.id]) ? (values[f.id] as string[]) : []).map((id) => attached.get(id)).filter((x): x is StoredFileDTO => !!x)]),
+  );
+}
+
 async function detailDTO(r: TaskRow, tz: string): Promise<TaskDetailDTO> {
   const [dto] = await toDTOs([r], tz);
-  return { ...dto!, sections: sectionsOf(r), values: (r.values ?? {}) as TaskValues, editable: r.status === 'not_started' };
+  return { ...dto!, sections: sectionsOf(r), values: (r.values ?? {}) as TaskValues, files: await filesByField(r), editable: r.status === 'not_started' };
 }
 
 /* ------------------------------------------------------------------ */
@@ -247,6 +266,32 @@ async function withInternalIdGuard<T>(fn: () => Promise<T>) {
   }
 }
 
+/** Checks the client is one the caller can see; its address and location fill in blanks. */
+async function resolveClient(auth: AuthContext, input: TaskInputParsed) {
+  const place = { clientId: null as string | null, address: input.address, lat: input.lat ?? null, lng: input.lng ?? null };
+  if (!input.clientId) return place;
+  const scope = await clientScope(auth);
+  const c = await prisma.client.findFirst({ where: { AND: [scope.where, { id: input.clientId }] }, select: { id: true, address: true, lat: true, lng: true } });
+  if (!c) throw badRequest('Client not found.', { clientId: 'Choose a client you can see' });
+  place.clientId = c.id;
+  if (!place.address) place.address = c.address;
+  if (place.lat === null && c.lat !== null && c.lng !== null) Object.assign(place, { lat: c.lat, lng: c.lng });
+  return place;
+}
+
+/** Task form client picker: clients the caller can see, matching a search. */
+export async function clientPicks(auth: AuthContext, search: string): Promise<ClientPickDTO[]> {
+  const scope = await clientScope(auth);
+  const words = search.trim().split(/\s+/).filter(Boolean).slice(0, 4);
+  const rows = await prisma.client.findMany({
+    where: { AND: [scope.where, ...words.map((t) => ({ OR: [{ name: { contains: t, mode: 'insensitive' as const } }, { code: { contains: t, mode: 'insensitive' as const } }, { address: { contains: t, mode: 'insensitive' as const } }] }))] },
+    orderBy: { name: 'asc' },
+    take: 500,
+    select: { id: true, name: true, code: true, address: true, lat: true, lng: true },
+  });
+  return rows;
+}
+
 function scheduleOf(d: { date: string; startTime: string; endTime: string }, tz: string) {
   return { scheduledStart: zonedTimeToUtc(d.date, d.startTime, tz), scheduledEnd: zonedTimeToUtc(d.date, d.endTime, tz) };
 }
@@ -257,6 +302,7 @@ export async function createTask(auth: AuthContext, input: TaskInputParsed, sour
   const who = await resolveAssignee(auth, input);
   const templateId = await checkTemplate(auth, input.templateId, who.visibilityTeamId);
   await checkInternalId(auth, input.internalId);
+  const place = await resolveClient(auth, input);
   const row = await withInternalIdGuard(() =>
     prisma.task.create({
       data: {
@@ -266,9 +312,7 @@ export async function createTask(auth: AuthContext, input: TaskInputParsed, sour
         employeeId: who.employeeId,
         teamId: who.teamId,
         ...scheduleOf(input, tz),
-        address: input.address,
-        lat: input.lat ?? null,
-        lng: input.lng ?? null,
+        ...place,
         notes: input.notes,
         internalId: input.internalId,
         source,
@@ -292,6 +336,7 @@ export async function updateTask(auth: AuthContext, id: string, input: TaskInput
   const who = await resolveAssignee(auth, input);
   const templateId = await checkTemplate(auth, input.templateId, who.visibilityTeamId, current.templateId);
   await checkInternalId(auth, input.internalId, id);
+  const place = await resolveClient(auth, input);
   const row = await withInternalIdGuard(() =>
     prisma.task.update({
       // Guarded on status so a start that lands in between isn't overwritten.
@@ -302,9 +347,7 @@ export async function updateTask(auth: AuthContext, id: string, input: TaskInput
         employeeId: who.employeeId,
         teamId: who.teamId,
         ...scheduleOf(input, tz),
-        address: input.address,
-        lat: input.lat ?? null,
-        lng: input.lng ?? null,
+        ...place,
         notes: input.notes,
         internalId: input.internalId,
         updatedById: auth.userId,
@@ -401,11 +444,22 @@ async function completeAs(auth: AuthContext, emp: { id: string }, id: string, in
   if (at < task.startedAt) throw badRequest('A task can’t be completed before it started.', { at: 'Before the start time' });
   const { values, errors } = validateTaskValues((task.template?.sections as TaskTemplateSections | undefined) ?? [], input.values ?? {});
   if (Object.keys(errors).length) throw validationError(Object.fromEntries(Object.entries(errors).map(([k, v]) => [`values.${k}`, v])));
-  const { count } = await prisma.task.updateMany({
-    where: { id, status: 'in_progress' },
-    data: { status: 'completed', completedAt: at, endLat: input.lat ?? null, endLng: input.lng ?? null, values: values as Prisma.InputJsonValue },
+  const fields = ((task.template?.sections as TaskTemplateSections | undefined) ?? []).flatMap((s) => s.fields);
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.task.updateMany({
+      where: { id, status: 'in_progress' },
+      data: { status: 'completed', completedAt: at, endLat: input.lat ?? null, endLng: input.lng ?? null, values: values as Prisma.InputJsonValue },
+    });
+    if (!count) throw conflict('This task is already completed.');
+    // Uploaded drafts of image/file fields become the task's files.
+    for (const type of ['image', 'file'] as const) {
+      const ofType = fields.filter((f) => f.type === type);
+      for (const f of ofType) {
+        const ids = (values[f.id] as string[] | undefined) ?? [];
+        await setAttachedFiles(tx, auth, [TASK_FILE_PURPOSE[type]], { type: 'task', id }, ids, { field: `values.${f.id}`, replace: false });
+      }
+    }
   });
-  if (!count) throw conflict('This task is already completed.');
   return id;
 }
 
@@ -490,6 +544,7 @@ export async function tasksCsv(auth: AuthContext, q: Omit<TaskQuery, 'page' | 'p
     'End Time',
     'Start Delayed Time',
     'Task Duration',
+    'Client',
     'Address',
     'Internal Task ID',
     'Assignment Source',
@@ -513,6 +568,7 @@ export async function tasksCsv(auth: AuthContext, q: Omit<TaskQuery, 'page' | 'p
       t.completedAt ? `${t.completedAt.date} ${t.completedAt.time}` : '',
       hm(t.startDelayMinutes),
       hm(t.durationMinutes),
+      t.client?.name ?? '',
       t.address ?? '',
       t.internalId ?? '',
       TASK_SOURCE_LABELS[t.source],

@@ -187,9 +187,10 @@ export function StatusChip({ status, override, pending, className }: { status: D
   );
 }
 
-export function statusDescription(c: { status: DayStatus; override?: 'admin' | 'regularisation' | null; pendingRequest?: boolean; firstIn?: string | null; lastOut?: string | null }) {
+export function statusDescription(c: { status: DayStatus; override?: 'admin' | 'regularisation' | null; pendingRequest?: boolean; firstIn?: string | null; lastOut?: string | null; lateMinutes?: number | null }) {
   const parts: string[] = [DAY_STATUS_LABELS[c.status]];
   if (c.firstIn || c.lastOut) parts.push(`in ${c.firstIn ?? '—'}, out ${c.lastOut ?? '—'}`);
+  if (c.lateMinutes) parts.push(`late by ${c.lateMinutes} min`);
   if (c.override) parts.push(MARKERS[c.override].label.toLowerCase());
   if (c.pendingRequest) parts.push('regularisation pending');
   return parts.join(', ');

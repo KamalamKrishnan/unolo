@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   AttendanceEmployeeOption,
+  ClientPickDTO,
   Paginated,
   TaskBulkResult,
   TaskDetailDTO,
@@ -43,6 +44,9 @@ export const useTaskOptions = (enabled = true) =>
   useQuery({ queryKey: ['tasks', 'options'], queryFn: ({ signal }) => api.get<TaskFormOptionsDTO>('/tasks/options', signal), staleTime: 30_000, enabled });
 export const useTaskEmployees = (enabled: boolean) =>
   useQuery({ queryKey: ['tasks', 'employees'], queryFn: ({ signal }) => api.get<AttendanceEmployeeOption[]>('/tasks/employees', signal), staleTime: 30_000, enabled });
+/** Clients the caller can see, for the task form (first 500 by name; filtered in the picker). */
+export const useTaskClients = (enabled: boolean) =>
+  useQuery({ queryKey: ['tasks', 'clients'], queryFn: ({ signal }) => api.get<ClientPickDTO[]>('/tasks/clients', signal), staleTime: 30_000, enabled });
 export const useTasks = (p: TaskListParams) =>
   useQuery({ queryKey: taskKeys.list(p), queryFn: ({ signal }) => api.get<Paginated<TaskDTO>>('/tasks' + q(p), signal), placeholderData: keepPreviousData });
 export const useTask = (id: string | undefined) =>

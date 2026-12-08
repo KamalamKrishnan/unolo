@@ -8,7 +8,7 @@ import { localDateKey, zonedTimeToUtc } from '../../utils/dates.js';
 import { logger } from '../../utils/logger.js';
 import { haversineM } from '../dashboard/geo.js';
 import { settingsFor } from '../settings/teamSettings.service.js';
-import { loadCalendar, scheduleFor } from './engine.js';
+import { companyTz, loadCalendar, scheduleFor } from './engine.js';
 
 interface PunchAttempt {
   companyId: string;
@@ -71,6 +71,45 @@ export async function runAutoPunchOut(now = new Date()) {
       await prisma.punchEvent.create({
         data: { companyId: r.companyId, employeeId: p.employeeId, type: 'OUT', occurredAt: new Date(p.occurredAt.getTime() + r.autoPunchOutHours! * 3_600_000), source: 'auto' },
       });
+      closed++;
+    }
+  }
+  return closed + (await runShiftEndPunchOut(now));
+}
+
+/**
+ * Closes punches still open this many minutes after the scheduled end of the shift they started in,
+ * by adding an OUT (source "auto") at shift end + minutes. Days without a shift are not closed.
+ */
+export async function runShiftEndPunchOut(now = new Date()) {
+  const rows = await prisma.teamAttendanceSettings.findMany({
+    where: { autoPunchOutAfterShiftMinutes: { not: null } },
+    select: { teamId: true, companyId: true, autoPunchOutAfterShiftMinutes: true },
+  });
+  let closed = 0;
+  for (const r of rows) {
+    const tz = await companyTz(r.companyId);
+    // Shifts last at most a day, so a punch-in older than 2 days predates the rule or was handled.
+    const since = new Date(now.getTime() - 48 * 3_600_000);
+    const lastPunches = await prisma.punchEvent.findMany({
+      where: { companyId: r.companyId, employee: { teamId: r.teamId, deletedAt: null }, occurredAt: { gte: since } },
+      orderBy: { occurredAt: 'desc' },
+      distinct: ['employeeId'],
+      select: { employeeId: true, type: true, occurredAt: true },
+    });
+    for (const p of lastPunches) {
+      if (p.type !== 'IN') continue;
+      const date = localDateKey(p.occurredAt, tz);
+      const cal = await loadCalendar(r.companyId, { id: p.employeeId }, date, date);
+      const emp = cal.employees[0];
+      const shift = emp ? scheduleFor(cal, emp, date).shift : null;
+      if (!shift) continue;
+      let end = zonedTimeToUtc(date, shift.endTime, tz);
+      if (shift.endTime <= shift.startTime) end = new Date(end.getTime() + 86_400_000);
+      const at = new Date(end.getTime() + r.autoPunchOutAfterShiftMinutes! * 60_000);
+      // A punch-in after the shift ended (overtime) is left to the hours-based rule.
+      if (at > now || at <= p.occurredAt) continue;
+      await prisma.punchEvent.create({ data: { companyId: r.companyId, employeeId: p.employeeId, type: 'OUT', occurredAt: at, source: 'auto' } });
       closed++;
     }
   }

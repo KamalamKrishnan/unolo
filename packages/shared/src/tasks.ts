@@ -3,6 +3,7 @@ import { listQuery, type EmployeeRef } from './attendance.js';
 import type { LocalMoment } from './dashboard.js';
 import type { Option } from './organization.js';
 import type { TaskFieldType, TaskTemplateSections } from './settings.js';
+import { MAX_FILES_PER_ITEM, type FilePurpose, type StoredFileDTO } from './files.js';
 
 /* ------------------------------------------------------------------ */
 /* Statuses                                                            */
@@ -26,12 +27,13 @@ export const TASK_ASSIGNEE_TYPES = ['employee', 'team'] as const;
 export type TaskAssigneeType = (typeof TASK_ASSIGNEE_TYPES)[number];
 export const TASK_ASSIGNEE_LABELS: Record<TaskAssigneeType, string> = { employee: 'Employee', team: 'Team' };
 
-export const TASK_SOURCES = ['panel', 'app', 'api'] as const;
+export const TASK_SOURCES = ['panel', 'app', 'api', 'pjp'] as const;
 export type TaskSource = (typeof TASK_SOURCES)[number];
-export const TASK_SOURCE_LABELS: Record<TaskSource, string> = { panel: 'Web panel', app: 'Mobile app', api: 'API' };
+export const TASK_SOURCE_LABELS: Record<TaskSource, string> = { panel: 'Web panel', app: 'Mobile app', api: 'API', pjp: 'PJP' };
 
-/** Field types that need file storage, which isn't configured: they are shown but can't be filled. */
+/** Field types filled with uploaded files (their values are stored-file ids). */
 export const TASK_FILE_FIELD_TYPES: readonly TaskFieldType[] = ['image', 'file'];
+export const TASK_FILE_PURPOSE: Record<'image' | 'file', FilePurpose> = { image: 'task_photo', file: 'task_file' };
 
 export const MAX_TASK_RANGE_DAYS = 93;
 export const MAX_BULK_TASKS = 200;
@@ -67,6 +69,8 @@ export const taskInputSchema = schedule
   .extend(assignee.shape)
   .extend({
     templateId: z.uuid().nullish(),
+    /** The client visited; its address and location fill in when none are given. */
+    clientId: z.uuid().nullish(),
     address: z.string().trim().max(255, 'At most 255 characters').nullish().transform((v) => v || null),
     lat: coord(-90, 90),
     lng: coord(-180, 180),
@@ -141,14 +145,13 @@ export type TaskValues = Record<string, TaskFieldValue>;
 const isBlank = (v: unknown) => v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0);
 
 /**
- * Checks submitted values against a template. Unknown keys and file/image fields are dropped
- * (no file storage). Returns cleaned values and per-field errors keyed by field id.
+ * Checks submitted values against a template. Unknown keys are dropped; image/file fields take
+ * stored-file ids (attached by the caller). Returns cleaned values and per-field errors keyed by field id.
  */
 export function validateTaskValues(sections: TaskTemplateSections, input: Record<string, unknown>): { values: TaskValues; errors: Record<string, string> } {
   const values: TaskValues = {};
   const errors: Record<string, string> = {};
   for (const f of sections.flatMap((s) => s.fields)) {
-    if (TASK_FILE_FIELD_TYPES.includes(f.type)) continue;
     const v = input[f.id];
     if (isBlank(v)) {
       if (f.required) errors[f.id] = `${f.label} is required`;
@@ -189,6 +192,13 @@ export function validateTaskValues(sections: TaskTemplateSections, input: Record
         if (!Array.isArray(v) || !v.every((x) => typeof x === 'string' && f.options.includes(x))) fail('Choose from the options');
         else values[f.id] = [...new Set(v as string[])];
         break;
+      case 'image':
+      case 'file': {
+        const uuid = z.uuid();
+        if (!Array.isArray(v) || v.length > MAX_FILES_PER_ITEM || !v.every((x) => uuid.safeParse(x).success)) fail(`Attach at most ${MAX_FILES_PER_ITEM} files`);
+        else values[f.id] = [...new Set(v as string[])];
+        break;
+      }
       case 'location': {
         const l = v as { lat?: unknown; lng?: unknown };
         const ok = typeof l === 'object' && typeof l.lat === 'number' && typeof l.lng === 'number' && Math.abs(l.lat) <= 90 && Math.abs(l.lng) <= 180;
@@ -225,6 +235,7 @@ export interface TaskDTO {
   startDelayMinutes: number | null;
   /** Minutes from start to completion. */
   durationMinutes: number | null;
+  client: Option | null;
   address: string | null;
   lat: number | null;
   lng: number | null;
@@ -243,6 +254,8 @@ export interface TaskDetailDTO extends TaskDTO {
   /** The template's form, or [] for a default task. */
   sections: TaskTemplateSections;
   values: TaskValues;
+  /** Uploaded files of image/file fields, by field id. */
+  files: Record<string, StoredFileDTO[]>;
   /** Not started yet, so it can still be edited, rescheduled or reassigned. */
   editable: boolean;
 }
@@ -285,4 +298,14 @@ export interface TaskOverviewDTO {
 export interface TaskFormOptionsDTO {
   templates: (Option & { teamIds: string[] })[];
   teams: Option[];
+}
+
+/** Task form client picker entry. */
+export interface ClientPickDTO {
+  id: string;
+  name: string;
+  code: string | null;
+  address: string | null;
+  lat: number | null;
+  lng: number | null;
 }

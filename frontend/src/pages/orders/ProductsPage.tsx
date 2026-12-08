@@ -1,5 +1,7 @@
+import { Thumb } from '@/components/files';
+import { ImportCsvModal } from '@/components/imports';
 import { useMemo, useState } from 'react';
-import { Download, Filter, MoreVertical, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { Download, Filter, MoreVertical, Pencil, Plus, RefreshCw, Trash2, Upload } from 'lucide-react';
 import type { ProductDTO } from '@fieldops/shared';
 import { activeFilterCount, Badge, Button, ConfirmDialog, DataTable, DropdownMenu, FilterDrawer, IconButton, SearchInput, useToast, type ColumnDef, type FilterValues } from '@/components/ui';
 import { Toolbar } from '@/components/attendance';
@@ -33,6 +35,7 @@ export default function ProductsPage() {
   const [form, setForm] = useState<{ id: string | null } | null>(null);
   const [deleting, setDeleting] = useState<string[] | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [importing, setImporting] = useState(false);
   const listed = q.data?.data.find((p) => p.id === form?.id);
   const fetched = useProduct(form?.id && !listed ? form.id : undefined);
   const editing = form?.id ? (listed ?? fetched.data ?? null) : null;
@@ -60,7 +63,18 @@ export default function ProductsPage() {
   const yes = (b: boolean) => <Badge tone={b ? 'success' : 'neutral'}>{b ? 'Yes' : 'No'}</Badge>;
   const columns = useMemo<ColumnDef<ProductDTO>[]>(
     () => [
-      { id: 'name', accessorFn: (r) => r.name, header: 'SKU Name', minSize: 200, cell: ({ row }) => <span className="font-medium">{row.original.name}</span> },
+      {
+        id: 'name',
+        accessorFn: (r) => r.name,
+        header: 'SKU Name',
+        minSize: 200,
+        cell: ({ row }) => (
+          <span className="flex items-center gap-2 font-medium">
+            <Thumb url={row.original.imageUrl} alt={row.original.name} />
+            {row.original.name}
+          </span>
+        ),
+      },
       { id: 'code', accessorFn: (r) => r.code, header: 'SKU ID', cell: ({ row }) => <span className="whitespace-nowrap">{row.original.code}</span> },
       { id: 'description', header: 'SKU Description', enableSorting: false, cell: ({ row }) => <span className="line-clamp-2 block min-w-[180px] max-w-[260px]">{row.original.description ?? '—'}</span> },
       { id: 'category', accessorFn: (r) => r.category, header: 'Category', cell: ({ row }) => (row.original.category ? <Badge tone="neutral">{row.original.category}</Badge> : '—') },
@@ -106,6 +120,7 @@ export default function ProductsPage() {
         </Can>
         <IconButton label="Refresh products" icon={<RefreshCw className={q.isFetching ? 'animate-spin' : undefined} />} onClick={() => void q.refetch()} />
         <Can permission="orders:edit">
+          <IconButton label="Import products from CSV" icon={<Upload />} onClick={() => setImporting(true)} />
           <Button leftIcon={<Plus />} onClick={() => setForm({ id: null })}>
             Add
           </Button>
@@ -169,6 +184,7 @@ export default function ProductsPage() {
           onConfirm={runDelete}
         />
       )}
+      <ImportCsvModal kind="products" open={importing} onClose={() => setImporting(false)} invalidate={[['orders']]} />
     </>
   );
 }

@@ -3,6 +3,7 @@ import { Outlet, useLocation } from 'react-router-dom';
 import * as RD from '@radix-ui/react-dialog';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
+import { AnnouncementModal } from '@/components/announcements';
 
 const COLLAPSE_KEY = 'fo.sidebar.collapsed';
 
@@ -58,6 +59,7 @@ export function AppLayout() {
           <Outlet />
         </main>
       </div>
+      <AnnouncementModal />
     </div>
   );
 }

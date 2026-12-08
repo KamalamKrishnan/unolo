@@ -2,7 +2,7 @@ import type { Prisma } from '@prisma/client';
 import type { DayStatus, EmployeeRef, MusterCell } from '@fieldops/shared';
 import { prisma } from '../../db.js';
 import type { AuthContext } from '../../middleware/auth.js';
-import { addDays, dateRange, dbDate, keyOfDbDate, localDateKey, localDayBounds, localTime, minutesBetween, weekday } from '../../utils/dates.js';
+import { addDays, dateRange, dbDate, keyOfDbDate, localDateKey, localDayBounds, localTime, minutesBetween, weekday, zonedTimeToUtc } from '../../utils/dates.js';
 
 /**
  * Which employees the caller may see. Roles with "all" scope see the company;
@@ -46,6 +46,7 @@ interface ShiftLite {
   name: string;
   startTime: string;
   endTime: string;
+  graceMinutes: number;
 }
 
 export interface Schedule {
@@ -71,8 +72,9 @@ const empSelect = {
   internalId: true,
   userCode: true,
   joiningDate: true,
+  teamId: true,
   team: { select: { name: true } },
-  weeklyShifts: { include: { shift: { select: { id: true, name: true, startTime: true, endTime: true } } } },
+  weeklyShifts: { include: { shift: { select: { id: true, name: true, startTime: true, endTime: true, graceMinutes: true } } } },
   holidayPlan: { select: { holidays: { select: { holiday: { select: { date: true, optional: true } } } } } },
 } satisfies Prisma.EmployeeSelect;
 export type CalendarEmployee = Prisma.EmployeeGetPayload<{ select: typeof empSelect }>;
@@ -89,6 +91,8 @@ export interface Calendar {
   pending: Set<string>;
   /** Approved leave per employee-day (session + leave type name). */
   leaves: Map<string, { session: string; type: string }>;
+  /** Settings → Attendance Rules: half day if late by more than this many minutes, per team. */
+  halfDayIfLate: Map<string, number>;
 }
 
 const key = (employeeId: string, date: string) => `${employeeId}|${date}`;
@@ -101,9 +105,10 @@ export async function loadCalendar(companyId: string, where: Prisma.EmployeeWher
   const ids = employees.map((e) => e.id);
   const { start } = localDayBounds(from, tz);
   const { end } = localDayBounds(to, tz);
-  const [defaultShift, rosterRows, overrideRows, punchRows, pendingRows, leaveRows] = await Promise.all([
-    prisma.shift.findFirst({ where: { companyId, isDefault: true }, select: { id: true, name: true, startTime: true, endTime: true } }),
-    prisma.rosterEntry.findMany({ where: { employeeId: { in: ids }, date: { gte: dbDate(from), lte: dbDate(to) } }, include: { shift: { select: { id: true, name: true, startTime: true, endTime: true } } } }),
+  const teamIds = [...new Set(employees.map((e) => e.teamId).filter((t): t is string => !!t))];
+  const [defaultShift, rosterRows, overrideRows, punchRows, pendingRows, leaveRows, lateRules] = await Promise.all([
+    prisma.shift.findFirst({ where: { companyId, isDefault: true }, select: { id: true, name: true, startTime: true, endTime: true, graceMinutes: true } }),
+    prisma.rosterEntry.findMany({ where: { employeeId: { in: ids }, date: { gte: dbDate(from), lte: dbDate(to) } }, include: { shift: { select: { id: true, name: true, startTime: true, endTime: true, graceMinutes: true } } } }),
     prisma.attendanceOverride.findMany({ where: { employeeId: { in: ids }, date: { gte: dbDate(from), lte: dbDate(to) } } }),
     prisma.punchEvent.findMany({ where: { employeeId: { in: ids }, occurredAt: { gte: start, lt: end } }, orderBy: { occurredAt: 'asc' }, select: { employeeId: true, type: true, occurredAt: true, address: true } }),
     prisma.regularisationRequest.findMany({ where: { employeeId: { in: ids }, status: 'pending', date: { gte: dbDate(from), lte: dbDate(to) } }, select: { employeeId: true, date: true } }),
@@ -111,6 +116,9 @@ export async function loadCalendar(companyId: string, where: Prisma.EmployeeWher
       where: { employeeId: { in: ids }, status: 'approved', fromDate: { lte: dbDate(to) }, toDate: { gte: dbDate(from) } },
       select: { employeeId: true, fromDate: true, toDate: true, session: true, leaveType: { select: { name: true } } },
     }),
+    teamIds.length
+      ? prisma.teamAttendanceSettings.findMany({ where: { teamId: { in: teamIds }, halfDayIfLateByMinutes: { not: null } }, select: { teamId: true, halfDayIfLateByMinutes: true } })
+      : Promise.resolve([]),
   ]);
   const leaves = new Map<string, { session: string; type: string }>();
   for (const l of leaveRows)
@@ -132,6 +140,7 @@ export async function loadCalendar(companyId: string, where: Prisma.EmployeeWher
     punches,
     pending: new Set(pendingRows.map((r) => key(r.employeeId, keyOfDbDate(r.date)))),
     leaves,
+    halfDayIfLate: new Map(lateRules.map((r) => [r.teamId, r.halfDayIfLateByMinutes!])),
   };
 }
 
@@ -152,6 +161,14 @@ function shiftMinutes(s: ShiftLite | null) {
   const toMin = (t: string) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
   const d = toMin(s.endTime) - toMin(s.startTime);
   return d > 0 ? d : d + 24 * 60;
+}
+
+/** Minutes after shift start + grace of a punch-in; null when on time or there is no shift. */
+export function lateBy(shift: ShiftLite | null, firstIn: Date, date: string, tz: string) {
+  if (!shift) return null;
+  const due = zonedTimeToUtc(date, shift.startTime, tz).getTime() + shift.graceMinutes * 60_000;
+  const late = Math.floor((firstIn.getTime() - due) / 60_000);
+  return late > 0 ? late : null;
 }
 
 /** Computes one employee-day. Rules: docs/API_DOCUMENTATION.md ("How a day's status is computed"); workflow: docs/USER_WORKFLOWS.md (W4). */
@@ -197,10 +214,12 @@ export function computeDay(cal: Calendar, e: CalendarEmployee, date: string): Da
   const leave = cal.leaves.get(k);
   if (leave) return { ...base, status: leave.session === 'full' ? 'L' : 'HD', override: null };
   if (ins.length) {
-    // A finished day shorter than half the shift is a half day.
+    const lateMinutes = lateBy(sched.shift, ins[0]!.at, date, cal.tz);
+    // A finished day shorter than half the shift is a half day; so is a punch-in later than the team's limit.
     const finished = !open && outs.length > 0;
-    const half = finished && worked < shiftMinutes(sched.shift) / 2;
-    return { ...base, status: half ? 'HD' : 'P', override: null };
+    const lateLimit = e.teamId ? cal.halfDayIfLate.get(e.teamId) : undefined;
+    const half = (finished && worked < shiftMinutes(sched.shift) / 2) || (lateLimit !== undefined && lateMinutes !== null && lateMinutes > lateLimit);
+    return { ...base, lateMinutes, status: half ? 'HD' : 'P', override: null };
   }
   return { ...base, status: date === cal.today ? 'NR' : 'A', override: null };
 }

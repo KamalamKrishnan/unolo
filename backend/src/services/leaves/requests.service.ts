@@ -14,6 +14,7 @@ import { prisma } from '../../db.js';
 import type { AuthContext } from '../../middleware/auth.js';
 import { badRequest, conflict, forbidden, notFound } from '../../utils/errors.js';
 import { addDays, dbDate, keyOfDbDate, localDateKey } from '../../utils/dates.js';
+import { filesOf, setAttachedFiles } from '../files/files.service.js';
 import { companyTz, employeeFilter, employeeRef, employeeScope, loadCalendar, scheduleFor } from '../attendance/engine.js';
 import { balancesFor, chargeableDays, cycleFor } from './balance.js';
 import { leaveDecided, leaveSubmitted } from '../notifications/events.js';
@@ -128,6 +129,7 @@ type LeaveRow = Prisma.LeaveRequestGetPayload<{ include: typeof leaveInclude }>;
 async function leaveDTOs(auth: AuthContext, rows: LeaveRow[]): Promise<LeaveRequestDTO[]> {
   const names = await userNames(rows.flatMap((r) => [r.submittedById, r.decidedById]));
   const today = await todayFor(auth.companyId);
+  const files = await filesOf('leave', rows.map((r) => r.id));
   return rows.map((r) => ({
     id: r.id,
     employee: employeeRef(r.employee),
@@ -137,6 +139,7 @@ async function leaveDTOs(auth: AuthContext, rows: LeaveRow[]): Promise<LeaveRequ
     toDate: keyOfDbDate(r.toDate),
     session: r.session as LeaveRequestDTO['session'],
     days: Number(r.days),
+    attachments: files.get(r.id) ?? [],
     reason: r.reason,
     remarks: r.remarks,
     status: r.status as RequestStatus,
@@ -197,6 +200,7 @@ interface LeaveParsed {
   toDate: string;
   session: 'full' | 'first_half' | 'second_half';
   reason: string;
+  attachmentIds?: string[];
 }
 
 export async function createLeaveRequest(auth: AuthContext, input: LeaveParsed) {
@@ -225,9 +229,13 @@ export async function createLeaveRequest(auth: AuthContext, input: LeaveParsed) 
   const available = bal?.items[0]?.available ?? 0;
   if (days > available) throw badRequest(`Not enough balance: ${days} day${days === 1 ? '' : 's'} requested, ${available} available.`, { leaveTypeId: `Only ${available} day${available === 1 ? '' : 's'} available` });
 
-  const r = await prisma.leaveRequest.create({
-    data: { companyId: auth.companyId, employeeId: emp.id, leaveTypeId: input.leaveTypeId, fromDate: dbDate(input.fromDate), toDate: dbDate(input.toDate), session: input.session, days, reason: input.reason, submittedById: auth.userId },
-    include: leaveInclude,
+  const r = await prisma.$transaction(async (tx) => {
+    const row = await tx.leaveRequest.create({
+      data: { companyId: auth.companyId, employeeId: emp.id, leaveTypeId: input.leaveTypeId, fromDate: dbDate(input.fromDate), toDate: dbDate(input.toDate), session: input.session, days, reason: input.reason, submittedById: auth.userId },
+      include: leaveInclude,
+    });
+    await setAttachedFiles(tx, auth, ['leave_attachment'], { type: 'leave', id: row.id }, input.attachmentIds ?? []);
+    return row;
   });
   await leaveSubmitted('leave', r.id, auth.userId);
   return (await leaveDTOs(auth, [r]))[0]!;

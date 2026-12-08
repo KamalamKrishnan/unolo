@@ -30,7 +30,9 @@ import {
   ListPlus,
   MapPin,
   MapPinned,
+  Megaphone,
   MessageSquare,
+  Network,
   Package,
   PencilLine,
   Plug,
@@ -85,7 +87,7 @@ export const MODULE_NAV: ModuleDef[] = [
       { label: 'Timeline', path: '/dashboard/timeline', icon: MapPinned, permission: 'dashboard:view' },
       { label: 'Card View', path: '/dashboard/card-view', icon: LayoutList, permission: 'dashboard:view' },
       { label: 'Compliance Status', path: '/dashboard/compliance', icon: Info, permission: 'dashboard:view' },
-      { label: 'Site Attendance', path: '/dashboard/site-attendance', icon: MapPin, permission: 'dashboard:view', plannedStage: 'Stage 5, second pass (Dashboard): attendance at the sites from Clients & Sites' },
+      { label: 'Site Attendance', path: '/dashboard/site-attendance', icon: MapPin, permission: 'dashboard:view' },
     ],
   },
   {
@@ -128,6 +130,7 @@ export const MODULE_NAV: ModuleDef[] = [
       { label: 'Roles', path: '/organization/roles', icon: UserCog, permission: 'organization:view' },
       { label: 'Designation', path: '/organization/designations', icon: Building2, permission: 'organization:view' },
       { label: 'Teams', path: '/organization/teams', icon: Waypoints, permission: 'organization:view' },
+      { label: 'Hierarchy', path: '/organization/hierarchy', icon: Network, permission: 'organization:view' },
     ],
   },
   {
@@ -139,8 +142,8 @@ export const MODULE_NAV: ModuleDef[] = [
     tabs: [
       { label: 'Overview', path: '/tasks', icon: BarChart3, permission: 'tasks:view', end: true },
       { label: 'Tasks Management', path: '/tasks/management', icon: ClipboardCheck, permission: 'tasks:view' },
-      { label: 'Routes', path: '/tasks/routes', icon: Route, permission: 'tasks:view', plannedStage: 'Stage 5, second pass (Tasks): routes are lists of clients from Clients & Sites to visit' },
-      { label: 'PJP Requests', path: '/tasks/pjp-requests', icon: Clock, permission: 'tasks:view', plannedStage: 'Stage 5, second pass (Tasks): journey plans are made of routes over Clients & Sites' },
+      { label: 'Routes', path: '/tasks/routes', icon: Route, permission: 'tasks:view' },
+      { label: 'PJP Requests', path: '/tasks/pjp-requests', icon: Clock, permission: 'tasks:view' },
     ],
   },
   {
@@ -225,6 +228,7 @@ export const SETTINGS_NAV: SettingsItem[] = [
   { label: 'Site Types', path: '/settings/site-types', icon: Shapes, permission: 'settings:view' },
   { label: 'Tasks', path: '/settings/tasks', icon: FileCheck2, permission: 'settings:view' },
   { label: 'Communication Rules', path: '/settings/communication-rules', icon: Bell, permission: 'settings:view' },
+  { label: 'Announcements', path: '/settings/announcements', icon: Megaphone, permission: 'settings:view' },
   { label: 'Custom Fields', path: '/settings/custom-fields', icon: ListPlus, permission: 'settings:view' },
   { label: 'SMS', path: '/settings/sms', icon: MessageSquare, permission: 'settings:view', notConfigured: true },
   { label: 'API Access Tokens', path: '/settings/api-tokens', icon: KeyRound, permission: 'settings:view' },

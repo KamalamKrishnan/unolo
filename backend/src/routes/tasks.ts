@@ -52,6 +52,9 @@ const searchQuery = z.object({ search: z.string().trim().max(100).optional().def
 tasks.get('/tasks/employees', can('tasks:view'), validateQuery(searchQuery), async (req: Request, res: Response) => {
   res.json(await employeeOptions(ctx(req).auth, q(res, searchQuery).search));
 });
+tasks.get('/tasks/clients', can('tasks:view'), validateQuery(searchQuery), async (req: Request, res: Response) => {
+  res.json(await svc.clientPicks(ctx(req).auth, q(res, searchQuery).search));
+});
 tasks.get('/tasks', can('tasks:view'), validateQuery(taskQuerySchema), async (req: Request, res: Response) => {
   res.json(await svc.listTasks(ctx(req).auth, q(res, taskQuerySchema)));
 });

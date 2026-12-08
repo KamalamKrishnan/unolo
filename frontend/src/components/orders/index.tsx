@@ -6,6 +6,7 @@ import { ORDER_STATUS_LABELS, productInputSchema, type OrderDetailDTO, type Orde
 import type { z } from 'zod';
 import { Badge, Button, Drawer, Switch, TextareaField, TextField, useToast, type BadgeTone } from '@/components/ui';
 import { FormError, FormSection } from '@/components/clients';
+import { ImageField } from '@/components/files';
 import { useSession } from '@/contexts/SessionContext';
 import { formatCurrency } from '@/lib/format';
 import { usePermissions } from '@/hooks/usePermission';
@@ -193,7 +194,7 @@ export function ReceiptView({ template, order, onEdit }: { template: ReceiptText
 /* Product form                                                        */
 /* ------------------------------------------------------------------ */
 
-const PRODUCT_FIELDS = ['name', 'code', 'description', 'category', 'listPrice', 'taxApplicable', 'taxPct', 'discountApplicable', 'maxDiscountPct'];
+const PRODUCT_FIELDS = ['name', 'code', 'description', 'category', 'listPrice', 'taxApplicable', 'taxPct', 'discountApplicable', 'maxDiscountPct', 'imageFileId'];
 type ProductForm = z.input<typeof productInputSchema>;
 
 /** Add, edit or (without orders:edit) view a product. */
@@ -203,6 +204,8 @@ export function ProductFormDrawer({ open, product, onClose }: { open: boolean; p
   const save = useSaveProduct();
   const options = useProductOptions();
   const [formError, setFormError] = useState<string | null>(null);
+  // undefined = unchanged; null = remove; otherwise the newly uploaded image.
+  const [image, setImage] = useState<{ id: string; url: string } | null | undefined>(undefined);
   const readOnly = !can('orders:edit');
   const { register, control, handleSubmit, reset, setError, formState } = useForm<ProductForm, unknown, z.output<typeof productInputSchema>>({ resolver: zodResolver(productInputSchema) });
   const taxOn = useWatch({ control, name: 'taxApplicable' });
@@ -212,6 +215,7 @@ export function ProductFormDrawer({ open, product, onClose }: { open: boolean; p
   useEffect(() => {
     if (!open) return;
     setFormError(null);
+    setImage(undefined);
     reset(
       product
         ? {
@@ -233,7 +237,7 @@ export function ProductFormDrawer({ open, product, onClose }: { open: boolean; p
   const onSubmit = handleSubmit(async (v) => {
     setFormError(null);
     try {
-      await save.mutateAsync({ id: product?.id, input: v });
+      await save.mutateAsync({ id: product?.id, input: { ...v, ...(image !== undefined ? { imageFileId: image?.id ?? null } : {}) } });
       toast.success(product ? 'Product updated' : 'Product added', v.name);
       onClose();
     } catch (e) {
@@ -273,6 +277,14 @@ export function ProductFormDrawer({ open, product, onClose }: { open: boolean; p
             <TextField label="SKU Name" required maxLength={100} error={e.name?.message} {...register('name')} />
             <TextField label="SKU ID" required maxLength={45} hint="Unique within your company." error={e.code?.message} {...register('code')} />
             <TextareaField label="SKU Description" maxLength={500} error={e.description?.message} {...register('description')} />
+            <ImageField
+              label="SKU image"
+              purpose="product_image"
+              url={image === undefined ? (product?.imageUrl ?? null) : (image?.url ?? null)}
+              onUploaded={(f) => setImage({ id: f.id, url: f.url })}
+              onRemove={() => setImage(null)}
+              disabled={readOnly}
+            />
             <TextField label="Category" maxLength={50} list="product-categories" error={e.category?.message} {...register('category')} />
             <datalist id="product-categories">
               {(options.data?.categories ?? []).map((c) => (
@@ -287,7 +299,6 @@ export function ProductFormDrawer({ open, product, onClose }: { open: boolean; p
             <Controller control={control} name="discountApplicable" render={({ field }) => <Switch checked={!!field.value} onCheckedChange={field.onChange} label="Discount applicable" disabled={readOnly} />} />
             {discountOn && <TextField label="Max Discount Rate %" required inputMode="decimal" hint="The most an employee may discount this product." error={e.maxDiscountPct?.message} {...register('maxDiscountPct')} />}
           </FormSection>
-          <p className="text-xs text-ink-muted">SKU images need file storage, which isn’t configured.</p>
         </fieldset>
       </form>
     </Drawer>

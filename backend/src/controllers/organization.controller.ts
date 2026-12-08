@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { orgChart } from '../services/organization/hierarchy.service.js';
 import type { z } from 'zod';
 import type { AdminInput, DesignationInput, EmployeeBulkInput, EmployeeInputParsed, RoleInput, TeamInput, adminListQuerySchema, employeeListQuerySchema } from '@fieldops/shared';
 import { idParam, parsedQuery } from '../middleware/common.js';
@@ -127,4 +128,8 @@ export async function deleteTeam(req: Request, res: Response) {
 
 export async function options(req: Request, res: Response) {
   res.json(await lookups.organizationOptions(ctx(req).companyId));
+}
+
+export async function hierarchy(req: Request, res: Response) {
+  res.json(await orgChart(ctx(req).companyId));
 }

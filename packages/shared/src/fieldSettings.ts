@@ -24,8 +24,12 @@ export const attendanceSettingsSchema = z.object({
   autoPunchOutHours: z.number().int('Use whole hours').min(1, 'At least 1 hour').max(24, 'At most 24 hours').nullable(),
   /** Require a location with every punch. */
   requireLocation: z.boolean(),
+  /** A punch-in later than shift start + grace + this many minutes makes the day a half day; null = off. */
+  halfDayIfLateByMinutes: z.number().int('Use whole minutes').min(1, 'At least 1 minute').max(600, 'At most 600 minutes').nullable().default(null),
+  /** Punch out automatically this many minutes after the scheduled shift end; null = off. */
+  autoPunchOutAfterShiftMinutes: z.number().int('Use whole minutes').min(0, 'At least 0 minutes').max(720, 'At most 720 minutes').nullable().default(null),
 });
-export type AttendanceSettings = z.infer<typeof attendanceSettingsSchema>;
+export type AttendanceSettings = z.output<typeof attendanceSettingsSchema>;
 
 export const locationSettingsSchema = z.object({
   /** Off: the app does not track, and uploaded samples are refused. */
@@ -52,7 +56,14 @@ export const odometerSettingsSchema = z
   .refine((o) => !o.enabled || o.readingAtPunchIn || o.readingAtPunchOut, { path: ['readingAtPunchIn'], message: 'Ask for at least one reading, or turn the odometer off' });
 export type OdometerSettings = z.infer<typeof odometerSettingsSchema>;
 
-export const DEFAULT_ATTENDANCE_SETTINGS: AttendanceSettings = { punchInsideGeofence: false, blockEarlyPunchOut: false, autoPunchOutHours: null, requireLocation: false };
+export const DEFAULT_ATTENDANCE_SETTINGS: AttendanceSettings = {
+  punchInsideGeofence: false,
+  blockEarlyPunchOut: false,
+  autoPunchOutHours: null,
+  requireLocation: false,
+  halfDayIfLateByMinutes: null,
+  autoPunchOutAfterShiftMinutes: null,
+};
 export const DEFAULT_LOCATION_SETTINGS: LocationSettings = { trackingEnabled: true, intervalSec: 300, onlyWhilePunchedIn: true, minDistanceM: 50 };
 export const DEFAULT_ODOMETER_SETTINGS: OdometerSettings = { enabled: false, readingAtPunchIn: true, readingAtPunchOut: true, photoRequired: false, unit: 'km', maxDailyDistance: 300 };
 

@@ -23,6 +23,7 @@ const del = [requireAuth, requirePermission('organization:delete')];
 const exp = [requireAuth, requirePermission('organization:export')];
 
 organization.get('/organization/options', view, c.options);
+organization.get('/organization/hierarchy', view, c.hierarchy);
 
 organization.get('/employees', view, validateQuery(employeeListQuerySchema), c.listEmployees);
 organization.get('/employees/export.csv', exp, validateQuery(employeeListQuerySchema.omit({ page: true, pageSize: true })), c.exportEmployees);

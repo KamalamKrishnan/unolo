@@ -9,6 +9,8 @@ import { usePermissions } from '@/hooks/usePermission';
 import { ApiError } from '@/services/api';
 import { downloadAttendanceStatus, useDashboardOverview, useWorkingHours } from '@/services/dashboard';
 import { useTaskOverview } from '@/services/tasks';
+import { useExpenseKpis } from '@/services/expenses';
+import { useMoney } from '@/components/orders';
 
 type StatusFilter = 'all' | 'in' | 'out' | 'inactive' | 'none';
 type Off = DashboardOverviewDTO['offDuty'][number];
@@ -166,6 +168,7 @@ export default function DashboardOverviewPage() {
         </div>
         {can('tasks:view') && <TaskStatusCard today={d.today} />}
       </div>
+      {can('expenses:view') && <ExpenseOverviewCard />}
     </>
   );
 }
@@ -374,6 +377,50 @@ function TaskStatusCard({ today }: { today: string }) {
               ))}
             </div>
           </div>
+        )}
+      </CardBody>
+    </Card>
+  );
+}
+
+/** Expense claims waiting on a decision or payment (shown with Expenses access). */
+function ExpenseOverviewCard() {
+  const q = useExpenseKpis();
+  const money = useMoney();
+  const k = q.data;
+  const figures = k
+    ? [
+        { label: 'Pending approval', f: k.now.pending, tone: 'warning' as const },
+        { label: 'Approved, not paid', f: k.now.approved, tone: 'info' as const },
+        { label: `Pending over ${k.pendingOverdueDays} days`, f: k.now.overduePending, tone: 'danger' as const },
+        { label: `Unpaid over ${k.approvedOverdueDays} days`, f: k.now.overdueApproved, tone: 'danger' as const },
+      ]
+    : [];
+  return (
+    <Card>
+      <CardHeader
+        title="Expense Overview"
+        info="Expense claims now. Overdue limits come from Settings → Expenses."
+        actions={
+          <ButtonLink to="/expenses" variant="ghost" size="sm">
+            View expenses
+          </ButtonLink>
+        }
+      />
+      <CardBody>
+        {q.error && !k ? (
+          <ErrorState compact onRetry={() => void q.refetch()} description={q.error.message} />
+        ) : !k ? (
+          <CardSkeleton height={96} />
+        ) : (
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {figures.map(({ label, f, tone }) => (
+              <li key={label} className="rounded-md border border-line px-4 py-3 text-center">
+                <DotStat value={f.count} label={label} tone={tone} />
+                <p className="mt-1 text-sm tabular-nums text-ink-muted">{money(f.amount)}</p>
+              </li>
+            ))}
+          </ul>
         )}
       </CardBody>
     </Card>
