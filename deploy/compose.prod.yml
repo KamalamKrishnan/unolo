@@ -34,8 +34,19 @@ services:
     restart: unless-stopped
 
   web:
-    build: { context: .., dockerfile: deploy/web.Dockerfile, target: web }
+    build:
+      context: ..
+      dockerfile: deploy/web.Dockerfile
+      target: web
+      args:
+        VITE_BRAND_NAME: ${VITE_BRAND_NAME:-FieldOps}
+        VITE_BRAND_SHORT_NAME: ${VITE_BRAND_SHORT_NAME:-FO}
+        VITE_MAP_TILE_URL: ${VITE_MAP_TILE_URL:-}
+        VITE_MAP_ATTRIBUTION: ${VITE_MAP_ATTRIBUTION:-}
     image: fieldops-web
+    environment:
+      API_UPSTREAM: api:4000
+      MAP_TILE_ORIGIN: ${MAP_TILE_ORIGIN:-https://*.tile.openstreetmap.org}
     depends_on: [api]
     ports:
       - "8080:8080"

@@ -1,0 +1,78 @@
+# FieldOps web server: serves the built single-page app and proxies /api to the API.
+# Rendered at container start by the nginx image's envsubst step (/etc/nginx/templates):
+#   API_UPSTREAM            host:port of the API (default api:4000, the compose service)
+#   MAP_TILE_ORIGIN         map tile origin(s) allowed in img-src (default OpenStreetMap)
+#   NGINX_LOCAL_RESOLVERS   filled from /etc/resolv.conf (NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1)
+# TLS is terminated in front of this container; set TRUST_PROXY on the API to the number of proxies.
+
+# Content-Security-Policy for the app's own pages (fonts and scripts are bundled; only map tiles are remote).
+map $host $fieldops_csp {
+  default "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: ${MAP_TILE_ORIGIN}; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+}
+
+# Keep the client's scheme when a TLS load balancer sits in front of nginx.
+map $http_x_forwarded_proto $fieldops_forwarded_proto {
+  default $http_x_forwarded_proto;
+  ""      $scheme;
+}
+
+server {
+  listen 8080;
+  server_name _;
+  root /usr/share/nginx/html;
+  index index.html;
+  server_tokens off;
+
+  # Resolve the API name at request time, so a restarted API container (new IP) is picked up.
+  resolver ${NGINX_LOCAL_RESOLVERS} valid=10s ipv6=off;
+
+  # The API accepts JSON bodies up to 3 MB (file uploads); stay slightly above it.
+  client_max_body_size 4m;
+
+  gzip on;
+  gzip_vary on;
+  gzip_proxied any;
+  gzip_comp_level 5;
+  gzip_min_length 1024;
+  gzip_types text/plain text/css text/csv application/javascript application/json application/xml image/svg+xml;
+
+  location = /healthz {
+    access_log off;
+    default_type text/plain;
+    return 200 "ok\n";
+  }
+
+  # API: passed through unchanged (it sets its own security headers, including the sandbox CSP on file downloads).
+  location /api/ {
+    set $fieldops_api http://${API_UPSTREAM};
+    proxy_pass $fieldops_api;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $fieldops_forwarded_proto;
+    proxy_set_header X-Request-Id $request_id;
+    proxy_set_header Connection "";
+    proxy_read_timeout 120s;   # large report downloads
+    proxy_send_timeout 120s;
+  }
+
+  # Hashed build assets never change: cache for a year. A missing asset is a 404, never index.html.
+  location /assets/ {
+    include /etc/nginx/snippets/fieldops-security-headers.conf;
+    add_header Cache-Control "public, max-age=31536000, immutable" always;
+    try_files $uri =404;
+  }
+
+  # No dotfiles (.env, .git, …) even if one ends up in the image.
+  location ~ /\. {
+    return 404;
+  }
+
+  # Single-page app: real files are served, every other path gets index.html (client-side routes such as
+  # /tasks/routes or /organization/employees/<id>). Revalidated on every load so a deploy is picked up.
+  location / {
+    include /etc/nginx/snippets/fieldops-security-headers.conf;
+    add_header Cache-Control "no-cache" always;
+    try_files $uri $uri/ /index.html;
+  }
+}

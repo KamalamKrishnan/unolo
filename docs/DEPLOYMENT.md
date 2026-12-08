@@ -34,7 +34,7 @@ All API settings are environment variables, validated at start-up (`backend/src/
 | `ENABLE_DEVICE_SIMULATOR` | `false` | `true` is refused in production |
 | `LOG_LEVEL` | `info` | JSON logs to stdout; authorization headers, cookies, passwords and tokens are redacted |
 
-Web build arguments (baked into the bundle): `VITE_BRAND_NAME`, `VITE_BRAND_SHORT_NAME`, `VITE_MAP_PROVIDER`, `VITE_MAP_TILE_URL`, `VITE_MAP_ATTRIBUTION`. **Use your own tile server** (or a commercial one) in production: the public OpenStreetMap tile server's usage policy does not allow heavy use. If you change the tile host, update `img-src` in `deploy/nginx.conf`.
+Web settings are described in §3a. **Use your own tile server** (or a commercial one) in production: the public OpenStreetMap tile server's usage policy does not allow heavy use.
 
 ## 3. First deployment
 
@@ -57,6 +57,45 @@ docker compose -f deploy/compose.prod.yml --env-file deploy/production.env run -
 It refuses to run if the email is already registered. The admin then invites everyone else from Organization.
 
 **Health checks.** `GET /api/v1/health` returns `{status, db, dbLatencyMs, uptimeSec}` (503 when the database is unreachable); the API image's `HEALTHCHECK` uses it. The web container answers `GET /healthz`.
+
+## 3a. Web image (nginx)
+
+The web container is a static production build served by nginx; it needs no Node.js or development server at runtime. Files: `deploy/web.Dockerfile`, `deploy/nginx/default.conf.template`, `deploy/nginx/security-headers.conf`.
+
+**Build** (from the repository root):
+
+```bash
+docker build -f deploy/web.Dockerfile -t fieldops-web:<version>   --build-arg VITE_BRAND_NAME="FieldOps" --build-arg VITE_BRAND_SHORT_NAME="FO"   --build-arg VITE_MAP_TILE_URL="https://tiles.example.com/{z}/{x}/{y}.png"   --build-arg VITE_MAP_ATTRIBUTION="&copy; OpenStreetMap contributors" .
+```
+
+Stage 1 (`node:22-bookworm-slim`) installs only the web app and shared package and runs `npm run build -w @fieldops/shared && npm run build -w frontend` with `NODE_ENV=production`. Stage 2 (`nginxinc/nginx-unprivileged:1.27-alpine`, runs as a non-root user on port 8080) holds only `frontend/dist`. `VITE_*` values are baked into the bundle, so changing them needs a rebuild. `VITE_API_URL` is left empty: the app calls `/api` on its own origin.
+
+**Run** (normally via `deploy/compose.prod.yml`):
+
+```bash
+docker run -d --name fieldops-web -p 8080:8080   -e API_UPSTREAM=api:4000 -e MAP_TILE_ORIGIN="https://tiles.example.com" fieldops-web:<version>
+```
+
+| Runtime variable | Default | Meaning |
+|---|---|---|
+| `API_UPSTREAM` | `api:4000` | `host:port` of the API. Resolved per request (DNS cached 10 s), so a restarted API container is picked up without restarting nginx |
+| `MAP_TILE_ORIGIN` | `https://*.tile.openstreetmap.org` | Origin(s) allowed for images in the Content-Security-Policy; must match the host in `VITE_MAP_TILE_URL` |
+
+The resolver comes from the container's `/etc/resolv.conf` (`NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1`), so it works in Docker Compose and Kubernetes alike.
+
+**What nginx does**
+
+| Path | Behaviour |
+|---|---|
+| `/api/…` | Proxied unchanged to `API_UPSTREAM` with `X-Forwarded-For`, `X-Forwarded-Proto` (kept from the load balancer when present), `Host` and a `X-Request-Id`; 120 s timeouts for large report downloads; 4 MB body limit (API limit 3 MB). The API's own security headers pass through untouched |
+| `/assets/…` | Hashed build files: `Cache-Control: public, max-age=31536000, immutable`; a missing file is a 404 (never `index.html`) |
+| any other path | The file if it exists, otherwise `index.html`, so client-side routes (`/tasks/routes`, `/organization/employees/<id>`, …) load on refresh or direct link. `Cache-Control: no-cache` so a deploy is picked up at once |
+| `/healthz` | `200 ok` for the container health check |
+| dotfiles | 404 |
+
+- **Compression:** gzip for HTML, CSS, JS, JSON, CSV, SVG and plain text (responses ≥ 1 KB, including proxied API responses).
+- **Security headers** on the app's own responses: `Content-Security-Policy` (`default-src 'self'`; scripts and fonts only from the bundle; images also from `MAP_TILE_ORIGIN`; no framing; inline styles allowed because the map library sets them), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` (camera, microphone, geolocation, payment off), `Cross-Origin-Opener-Policy: same-origin`. `server_tokens off`. Add `Strict-Transport-Security` at the TLS terminator.
+- **Behind a load balancer:** terminate TLS there and forward to port 8080; set the API's `TRUST_PROXY=2` (load balancer + nginx).
 
 ## 4. Releases and rollback
 
@@ -93,7 +132,7 @@ pg_restore --no-owner --dbname=postgresql://…/fieldops_restore fieldops-2026-1
 
 Already in place: Argon-/scrypt-hashed passwords (never stored in plain text), short-lived access JWT + rotating refresh cookie (`HttpOnly`, `Secure`, `SameSite`), CSRF origin check + JSON-only bodies, permission checks on every API route (data scoped per company and per reporting line), Zod validation of every body and query, UUID-checked ids, Helmet headers, rate limits, uploaded file types sniffed from the bytes and downloads checked against the owning record, audit log of security-relevant actions, CSV-injection-safe exports.
 
-Operator duties: keep secrets in the platform's secret store (never in images or git), rotate `JWT_ACCESS_SECRET` if exposed, restrict database network access to the API, keep the base images patched (`node:22-bookworm-slim`, `nginx:1.27-alpine`, `postgres:16`), and run `npm audit` before each release.
+Operator duties: keep secrets in the platform's secret store (never in images or git), rotate `JWT_ACCESS_SECRET` if exposed, restrict database network access to the API, keep the base images patched (`node:22-bookworm-slim`, `nginxinc/nginx-unprivileged:1.27-alpine`, `postgres:16`), and run `npm audit` before each release.
 
 ## 7. Performance notes
 

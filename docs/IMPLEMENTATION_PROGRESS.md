@@ -799,6 +799,6 @@ This development machine has 7.7 GB RAM with about 0.5 GB free during test runs.
 Assessed, **not performed**: Prisma 7, Vite 6, Vitest 3 (reasons and step-by-step plans with rollback in DEPLOYMENT.md §8). Each needs the test suites to be run, which the owner has paused. `npm audit --omit=dev`: 4 high advisories, all in the Prisma CLI config loader (build/migrate time only); resolved by the Prisma upgrade.
 
 ### Final acceptance status
-- Builds: typecheck clean; the API Docker image builds and, run with production settings against the local database, starts as a non-root user and passes `/api/v1/health`; startup is refused without https `CORS_ORIGINS`. The web image and nginx config were not built or run.
+- Builds: typecheck clean; the API Docker image builds and, run with production settings against the local database, starts as a non-root user and passes `/api/v1/health`; startup is refused without https `CORS_ORIGINS`. The web image builds and was smoke-checked behind a stand-in API (SPA routes, caching, gzip, headers, proxy); see DEPLOYMENT.md §3a.
 - **Required tests have not been run** (owner's instruction since Stage 3; Stage 7 skipped). This is the one open acceptance item: run `npm test` and `npm run e2e` and fix failures before a production release.
 - No known critical or high-severity defects in the application code; known limitations are listed in DEPLOYMENT.md §9.
