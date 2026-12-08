@@ -154,7 +154,7 @@ describe('catalogue and access', () => {
     const all = (await s.adminAgent.get('/api/v1/reports/catalogue')).body as ReportDef[];
     expect(all).toHaveLength(15);
     expect(all.find((r) => r.key === 'photos-archive')!.unavailable).toMatch(/not stored yet/);
-    expect(all.find((r) => r.key === 'targets')!.unavailable).toMatch(/Targets module/);
+    expect(all.find((r) => r.key === 'targets')!.unavailable).toBeUndefined();
 
     // A role with Attendance only sees the attendance reports and can't download others.
     const viewer = (await s.viewerAgent.get('/api/v1/reports/catalogue')).body as ReportDef[];

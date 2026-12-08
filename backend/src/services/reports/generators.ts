@@ -8,6 +8,10 @@ import {
   LEAVE_REQUEST_STATUS_LABELS,
   LEAVE_SESSION_LABELS,
   ORDER_STATUS_LABELS,
+  periodLabel,
+  TARGET_METRIC_LABELS,
+  TARGET_STATUS_LABELS,
+  type TargetStatus,
   REPORT_ROW_LIMIT,
   TASK_SOURCE_LABELS,
   TASK_STATUS_LABELS,
@@ -30,6 +34,7 @@ import { balancesFor } from '../leaves/balance.js';
 import * as tasks from '../tasks/tasks.service.js';
 import * as orders from '../orders/orders.service.js';
 import * as expenses from '../expenses/expenses.service.js';
+import { loadTargets } from '../targets/targets.service.js';
 
 /**
  * One generator per catalogue report (packages/shared/src/reports.ts). Each returns rows keyed by
@@ -483,6 +488,38 @@ async function leaveBalances(c: GenContext): Promise<Row[]> {
   return capped(rows);
 }
 
+/** Targets overlapping the period, with achievement to date (team targets count current members). */
+async function targetReport(c: GenContext): Promise<Row[]> {
+  const list = await loadTargets(c.auth, {
+    search: '',
+    status: c.status as TargetStatus[],
+    metric: [],
+    assigneeType: 'all',
+    teamId: c.teamId,
+    employeeId: c.employeeId,
+    from: c.from,
+    to: c.to,
+  });
+  return capped(list)
+    .sort((a, b) => a.startDate.localeCompare(b.startDate) || a.name.localeCompare(b.name))
+    .map((t) => ({
+      name: t.name,
+      metric: TARGET_METRIC_LABELS[t.metric],
+      assignedTo: t.employee?.name ?? t.team?.name ?? null,
+      assigneeType: t.assigneeType === 'team' ? 'Team' : 'Employee',
+      employeeCode: t.employee?.code ?? null,
+      team: t.team?.name ?? null,
+      period: periodLabel(t),
+      startDate: t.startDate,
+      endDate: t.endDate,
+      target: Number(t.targetValue),
+      achieved: Number(t.achieved),
+      progress: t.progressPct,
+      status: TARGET_STATUS_LABELS[t.status],
+      pace: t.onTrack === null ? null : t.onTrack ? 'On track' : 'Behind',
+    }));
+}
+
 export const GENERATORS: Partial<Record<ReportKey, (c: GenContext) => Promise<Row[]>>> = {
   'attendance-summary': attendanceSummary,
   'attendance-details': attendanceDetails,
@@ -497,5 +534,6 @@ export const GENERATORS: Partial<Record<ReportKey, (c: GenContext) => Promise<Ro
   'expense-summary': expenseSummary,
   'leave-requests': leaveRequests,
   'leave-balances': leaveBalances,
+  targets: targetReport,
 };
 

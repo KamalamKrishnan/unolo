@@ -87,7 +87,7 @@ describe('DownloadReportsPage', () => {
     const photos = screen.getByRole('button', { name: /Photos Archive/ });
     expect(photos).toBeDisabled();
     expect(photos).toHaveAccessibleDescription(/Not available yet\. Photos are not stored yet/);
-    expect(screen.getByRole('button', { name: /Targets/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Targets/ })).toBeEnabled();
   });
 
   it('filters by search', async () => {

@@ -6,6 +6,7 @@ import { REQUEST_STATUSES } from './leaves.js';
 import { TASK_STATUSES, TASK_STATUS_LABELS } from './tasks.js';
 import { ORDER_STATUSES, ORDER_STATUS_LABELS } from './orders.js';
 import { EXPENSE_STATUSES, EXPENSE_STATUS_LABELS } from './expenses.js';
+import { TARGET_STATUSES, TARGET_STATUS_LABELS } from './targets.js';
 
 /**
  * Reports: a catalogue of downloadable reports built from the application's own data (CSV or XLSX),
@@ -310,12 +311,27 @@ export const REPORTS: readonly ReportDef[] = [
     key: 'targets',
     group: 'sales',
     title: 'Targets Report',
-    description: 'Targets and achievement per employee.',
+    description: 'Targets whose period overlaps the dates, with the goal, achievement to date and status.',
     module: 'targets',
     dateMode: 'range',
-    maxDays: 93,
-    columns: [],
-    unavailable: 'Targets are not set up yet. This report becomes available with the Targets module.',
+    maxDays: 366,
+    statusOptions: options(TARGET_STATUSES, TARGET_STATUS_LABELS),
+    columns: [
+      col('name', 'Target Name'),
+      col('metric', 'Metric'),
+      col('assignedTo', 'Assigned To'),
+      col('assigneeType', 'Assignee Type'),
+      col('employeeCode', 'Employee ID'),
+      col('team', 'Team'),
+      col('period', 'Period'),
+      col('startDate', 'Start Date', 'date'),
+      col('endDate', 'End Date', 'date'),
+      col('target', 'Target', 'number'),
+      col('achieved', 'Achieved', 'number'),
+      col('progress', 'Progress %', 'number'),
+      col('status', 'Status'),
+      col('pace', 'Pace'),
+    ],
   },
   {
     key: 'expense-claims',

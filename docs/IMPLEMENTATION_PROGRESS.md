@@ -694,6 +694,28 @@ This development machine has 7.7 GB RAM with about 0.5 GB free during test runs.
 - **Known, not caused by this stage:** shell "every sidebar module navigates and highlights" fails on mobile; it fails identically on a build without the Stage 3 frontend changes.
 - **Not run:** the full backend/frontend/shared suites after the final changes (a backend run was stopped) and the full desktop E2E suite. From here on the user asked not to run test suites.
 
+### Targets: what was built
+- **Interpretation (Inferred):** the reference tenant had no targets, so this is a minimal design that uses only data the app already records. A target is a goal for one employee or one team on one metric: Order value, Orders placed, Collections or Tasks completed. Its period is a calendar month, a calendar quarter or custom dates (up to 366 days).
+- **Achievement** is computed on every read, in the company time zone, with one grouped query per metric:
+  - orders that are pending or approved
+  - payments on orders that are not rejected or cancelled
+  - completed tasks
+  Team targets count current members. Status is derived (Upcoming, In progress, Achieved, Missed), with On track / Behind against the share of the period elapsed.
+- **Database:** migration `20261208055356_targets` adds `Target`, with CHECKs on metric, period type and length, the employee-or-team assignee, a positive (whole for counts) target value, and the name. Soft delete.
+- **API:** overview, options, list (search, filters, overlap with a date range, sort including progress), detail with per-member contributions, create, edit, bulk delete; audited writes. Scope: all-scope users see everything; others see their own and reportees' targets and their teams', and nobody but an all-scope user changes a target set for themself.
+- **UI:**
+  - Targets → Overview: a month picker, KPI cards, progress by metric, Needs attention and Leading lists that link to the target.
+  - Targets → Targets: a table with progress bars and a time-elapsed marker, the filter drawer, a detail drawer opened from the row or `?open=<id>`, and a create/edit dialog with month/quarter pickers or custom dates. Delete works one at a time or in bulk.
+- **Reports:** the Targets Report is now available (it was disabled until this module existed), with a status filter and periods up to 366 days.
+- **Seed:** synthetic targets for this and last month (employee order value, tasks and order counts; team collections). Achievement comes from the seeded data.
+- **Not built:** targets on other measures (attendance, distance, new clients), notifications about targets, and recurring targets.
+
+### Targets: verification
+- Typecheck clean (backend, frontend).
+- `backend/test/targets.test.ts` written: rules (periods, progress, status, validation), achievement from live orders, payments and tasks, team contributions, filters and overview, scope, edit and delete, and the Targets report.
+- Updated: the Reports tests now expect the Targets report to be enabled (`backend/test/reports.test.ts`, `frontend/src/components/reports/reports.test.tsx`, `e2e/reports.spec.ts`).
+- **Not run:** no test suites were run, per the user's instruction (2026-12-08). The seed was not re-run on the development database.
+
 ## Stage 7: Functional verification
 ## Stage 8: Visual refinement
 ## Stage 9: Production readiness

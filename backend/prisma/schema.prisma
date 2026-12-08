@@ -53,6 +53,7 @@ model Company {
   deviceReports          DeviceReport[]
   notifications          Notification[]
   userNotifications      UserNotification[]
+  targets                Target[]
   tasks                  Task[]
   clients                Client[]
   sites                  Site[]
@@ -151,6 +152,7 @@ model Team {
   employees     Employee[]
   tasks         Task[]
   orders        Order[]
+  targets       Target[]
   orderSettings TeamOrderSettings?
   expenseClaims ExpenseClaim[]
 
@@ -224,6 +226,7 @@ model Employee {
   tasks                  Task[]
   orders                 Order[]
   expenseClaims          ExpenseClaim[]
+  targets                Target[]
 
   @@index([companyId, deletedAt])
   @@index([teamId])
@@ -1306,4 +1309,34 @@ model ReportRun {
 
   @@index([scheduleId, startedAt])
   @@index([expiresAt])
+}
+
+/// A goal for one employee or one team over a period (Inferred: the reference tenant had none).
+/// Achievement is computed from orders, payments and tasks; status is derived, never stored.
+model Target {
+  id           String    @id @default(uuid()) @db.Uuid
+  companyId    String    @db.Uuid
+  name         String    @db.VarChar(100)
+  description  String?   @db.VarChar(500)
+  metric       String    @db.VarChar(20)
+  assigneeType String    @db.VarChar(10)
+  employeeId   String?   @db.Uuid
+  teamId       String?   @db.Uuid
+  periodType   String    @db.VarChar(10)
+  startDate    DateTime  @db.Date
+  endDate      DateTime  @db.Date
+  targetValue  Decimal   @db.Decimal(14, 2)
+  createdById  String?   @db.Uuid
+  updatedById  String?   @db.Uuid
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+
+  company  Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee Employee? @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  team     Team?     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, startDate, endDate])
+  @@index([employeeId])
+  @@index([teamId])
 }

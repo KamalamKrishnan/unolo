@@ -62,7 +62,7 @@ test.describe('reports (admin)', () => {
     const photos = page.getByRole('button', { name: /^Photos Archive/ });
     await expect(photos).toBeDisabled();
     await expect(photos).toContainText('Not available yet');
-    await expect(page.getByRole('button', { name: /^Targets/ })).toBeDisabled();
+    await expect(page.getByRole('button', { name: /^Targets/ })).toBeEnabled();
     await noPageOverflow(page);
     expect(await seriousViolations(page)).toEqual([]);
 

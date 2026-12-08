@@ -57,6 +57,13 @@ Steps marked (I) are interpreted — the reference UI was seen but the action wa
 3. Expenses → Expense Requests → approve/reject claim (I) → Overview KPIs change.
 4. Settings → Expense → Create Category with limits; toggle status / advances.
 
+## W8a. Targets
+1. Targets → Targets → Create Target → name, metric (Order value / Orders placed / Collections / Tasks completed), target amount or count, assign to an employee or a team, period (a month, a quarter or custom dates) → Create (I).
+2. Progress fills in automatically as orders, payments and tasks are recorded; the row shows Achieved, a progress bar with a time-elapsed marker, and the status (In progress with On track / Behind, Achieved, Missed, Upcoming) (I).
+3. Click a target → detail drawer with contributions per team member → Edit; or row actions → Delete (I).
+4. Targets → Overview → choose a month → counts, average progress, progress by metric, "Needs attention" and "Leading" lists; click a target to open it (I).
+5. Reports → Targets Report → choose dates → file with each overlapping target, its goal, achievement to date and status (I).
+
 ## W9. Reports
 1. Reports → Download Reports → click a card (e.g. Attendance Details) → choose date range, employees/teams → Download → CSV/XLSX file (I).
 2. Schedule Reports → Add → report (or a custom report), filters, frequency and time, period covered, format → the schedule runs as you; Run Now or wait, then Run history → Download (I). No recipients: email delivery isn't configured, so files stay in the run history for 30 days.

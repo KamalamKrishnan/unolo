@@ -65,6 +65,8 @@ const DownloadReportsPage = lazy(() => import('@/pages/reports/DownloadReportsPa
 const ScheduledReportsPage = lazy(() => import('@/pages/reports/ScheduledReportsPage'));
 const CustomReportsPage = lazy(() => import('@/pages/reports/CustomReportsPage'));
 const NotificationsPage = lazy(() => import('@/pages/notifications/NotificationsPage'));
+const TargetsOverviewPage = lazy(() => import('@/pages/targets/OverviewPage'));
+const TargetsPage = lazy(() => import('@/pages/targets/TargetsPage'));
 
 const SCREENS: Record<string, () => ReactNode> = {
   '/': () => <DashboardOverviewPage />,
@@ -77,6 +79,8 @@ const SCREENS: Record<string, () => ReactNode> = {
   '/clients-sites/clients': () => <ClientsPage />,
   '/clients-sites/sites': () => <SitesPage />,
   '/clients-sites/geofences': () => <GeofencesPage />,
+  '/targets': () => <TargetsOverviewPage />,
+  '/targets/list': () => <TargetsPage />,
   '/orders': () => <OrdersOverviewPage />,
   '/orders/list': () => <OrdersPage />,
   '/orders/products': () => <ProductsPage />,

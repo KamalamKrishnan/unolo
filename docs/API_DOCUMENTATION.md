@@ -591,6 +591,33 @@ Unavailable reports carry an `unavailable` reason and are refused with 400: no f
 
 **Not built:** Photos Archive (photos are not stored yet), Targets (module not built), the reference "VASA" card (meaning unknown), email delivery of schedules.
 
+## Targets
+
+**Inferred** (the reference tenant had no targets). A target is a goal for one employee or one team, on one metric, over a period. What has been achieved is computed on every read; status is derived and never stored.
+
+| Metric | Counts (in the company time zone, within the period) |
+|---|---|
+| `order_value` | Sum of order totals placed, orders pending or approved |
+| `order_count` | Orders placed, pending or approved |
+| `collections` | Payments recorded, on orders that are not rejected or cancelled |
+| `tasks_completed` | Tasks completed |
+
+Team targets count the team's current members. Status: `upcoming` (not started), `in_progress`, `achieved` (achievement reached the target, at any time), `missed` (ended short). `onTrack` (in progress only): progress ≥ the share of the period elapsed.
+
+**Access:** `targets:view` to read; `targets:create` / `targets:edit` / `targets:delete` to write. All-scope users see every target; others see targets of employees in their scope (themselves and reportees) and of those employees' teams, and can't create, edit or delete a target set for themselves. The assignee must be in the writer's scope. API tokens can read only.
+
+| Endpoint | Rules |
+|---|---|
+| `GET /targets/overview?month=YYYY-MM` | Targets overlapping the month (default this month): `counts` per status and `total`, `averageProgress` and `onTrack` / `behind` of those in progress, `byMetric`, `needsAttention` (furthest behind schedule), `leading` (highest progress) |
+| `GET /targets/options` | Employees (active, in scope) and teams for the form, and the company-local `today` |
+| `GET /targets?search&status&metric&assigneeType&teamId&employeeId&from&to&page&pageSize&sort` | `status`, `metric`, `teamId`, `employeeId`: comma-separated. `from`/`to`: targets whose period overlaps. `teamId` matches team targets and employees in the team. `sort`: `name`, `metric`, `startDate` (default, newest first), `endDate`, `progress`, `createdAt` |
+| `GET /targets/:id` | The target plus `contributions` per employee (the employee, or each current team member) |
+| `POST /targets` `{ name, description?, metric, assigneeType, employeeId?, teamId?, periodType, startDate, endDate, targetValue }` | `periodType` `month` / `quarter` must cover exactly one calendar month / quarter; `custom` up to 366 days. `targetValue`: an amount above 0 (2 decimals) for money metrics, a whole number 1–1,000,000 otherwise. Returns 201 with the detail |
+| `PUT /targets/:id` `{ …same }` | |
+| `POST /targets/delete` `{ ids }` | Soft delete; returns `{ deleted, skipped }` (skipped: not found or not allowed) |
+
+Each target DTO: `id, name, description, metric, assigneeType, employee, team, periodType, startDate, endDate, targetValue, achieved, progressPct, elapsedPct, status, onTrack, createdBy, createdAt, updatedAt, canEdit, canDelete`. The **Targets Report** (`report=targets` in Reports) lists the same figures for targets overlapping the chosen dates, with a status filter.
+
 ## Notifications
 
 The signed-in user's own in-app notifications (the bell). Every endpoint needs only a session and works on the caller's rows and nobody else's: another user's notification id gives 404. API tokens are refused (403). A notification is shown only while its category's module is enabled and the caller's role can view it (`leaves` → `leaves:view`, `attendance` → `attendance:view`, `expense` → `expenses:view`, `geofence` and `gps` → `dashboard:view`, `orders` → `orders:view`, `tasks` → `tasks:view`); hidden ones are not counted either. Notifications older than 90 days are removed. Nothing is sent by email or SMS.

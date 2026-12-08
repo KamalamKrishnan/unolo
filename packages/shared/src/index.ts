@@ -11,3 +11,4 @@ export * from './orders.js';
 export * from './expenses.js';
 export * from './reports.js';
 export * from './notifications.js';
+export * from './targets.js';
