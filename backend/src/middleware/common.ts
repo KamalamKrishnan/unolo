@@ -92,6 +92,15 @@ export const sensitiveLimiter = rateLimit({
   message: limiterMessage('Too many requests. Try again in a few minutes.'),
 });
 
+/** File uploads and CSV imports: large bodies, so a tighter per-IP budget than the general API. */
+export const uploadLimiter = rateLimit({
+  windowMs: 15 * 60_000,
+  limit: 120,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: limiterMessage('Too many uploads from this network. Try again in a few minutes.'),
+});
+
 export const apiLimiter = rateLimit({
   windowMs: 60_000,
   limit: 600,

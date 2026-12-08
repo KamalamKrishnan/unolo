@@ -146,6 +146,7 @@ model User {
   @@index([companyId])
   @@index([roleId])
   @@index([reportsToId])
+  @@index([designationId])
 }
 
 /// Team; parentId builds the team hierarchy.
@@ -247,6 +248,8 @@ model Employee {
   @@index([teamId])
   @@index([designationId])
   @@index([reportingManagerId])
+  @@index([holidayPlanId])
+  @@index([leavePolicyId])
 }
 
 /// Rotating refresh tokens. Only a SHA-256 hash is stored.
@@ -551,6 +554,7 @@ model RosterEntry {
 
   @@unique([employeeId, date])
   @@index([date])
+  @@index([shiftId])
 }
 
 /// A punch from the mobile app (or the development device simulator).
@@ -668,6 +672,7 @@ model LeaveRequest {
 
   @@index([companyId, status, createdAt])
   @@index([employeeId, fromDate])
+  @@index([leaveTypeId])
 }
 
 /// Request to credit a compensatory-off day for working on a weekly off or holiday.
@@ -698,6 +703,7 @@ model CompOffRequest {
 
   @@index([companyId, status, createdAt])
   @@index([employeeId, workedDate])
+  @@index([leaveTypeId])
 }
 
 /// Manual balance change by an admin ("Adjust leave balance"); signed days.
@@ -718,6 +724,7 @@ model LeaveAdjustment {
   leaveType LeaveType @relation(fields: [leaveTypeId], references: [id], onDelete: Restrict)
 
   @@index([employeeId, leaveTypeId, cycleStart])
+  @@index([leaveTypeId])
 }
 
 /// Location sample sent by the mobile app while an employee is tracked. Drives Live Location and Timeline.
@@ -869,6 +876,7 @@ model Task {
   @@index([employeeId, scheduledStart])
   @@index([teamId])
   @@index([templateId])
+  @@index([pjpRequestId])
 }
 
 /// A customer place that field staff visit (Clients & Sites → Clients).
@@ -917,6 +925,7 @@ model Client {
   @@index([companyId, name])
   @@index([companyId, category])
   @@index([companyId, city])
+  @@index([templateId])
 }
 
 /// A company place such as a warehouse or office (Clients & Sites → Sites). Always has a position.
@@ -1001,6 +1010,7 @@ model Product {
 
   @@index([companyId, name])
   @@index([companyId, category])
+  @@index([imageFileId])
 }
 
 /// An order placed in the field (mobile app API, simulator or seed). Statuses: pending, approved,
@@ -1049,6 +1059,7 @@ model Order {
   @@index([companyId, status])
   @@index([clientId])
   @@index([taskId])
+  @@index([teamId])
 }
 
 /// One product line. Name, SKU ID, prices and percentages are copied from the product when the order
@@ -1181,6 +1192,7 @@ model ExpenseClaim {
   @@index([companyId, status])
   @@index([pendingWithId])
   @@index([categoryId])
+  @@index([teamId])
 }
 
 /// A receipt (PNG, JPEG or PDF, at most 700 KB), stored in the database so no file storage is needed.
@@ -1310,6 +1322,8 @@ model ReportSchedule {
 
   @@index([companyId, ownerId])
   @@index([active, nextRunAt])
+  @@index([customReportId])
+  @@index([ownerId])
 }
 
 /// One execution of a schedule (by the timetable or "Run now"). The file is kept for REPORT_RUN_RETENTION_DAYS.
@@ -1463,6 +1477,7 @@ model ClientTemplateMapping {
 
   @@unique([sourceTemplateId, targetTemplateId])
   @@index([companyId])
+  @@index([targetTemplateId])
 }
 
 /// Outbound webhooks (Settings → Integrations → Webhooks). The signing secret is kept to sign payloads.
@@ -1511,6 +1526,7 @@ model IntegrationLog {
 
   @@index([companyId, occurredAt])
   @@index([status, nextAttemptAt])
+  @@index([webhookId])
 }
 
 /// Settings → Communication Rules.

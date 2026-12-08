@@ -12,3 +12,4 @@ uploads/
 .DS_Store
 e2e/.auth/
 *.tsbuildinfo
+deploy/production.env

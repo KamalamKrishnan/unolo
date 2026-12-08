@@ -9,6 +9,7 @@ import { prisma } from '../src/db.js';
 import { hashPassword } from '../src/utils/crypto.js';
 import { addDays, dbDate, localDateKey, zonedTimeToUtc } from '../src/utils/dates.js';
 import { runShiftEndPunchOut } from '../src/services/attendance/punchRules.js';
+import { cleanupDraftFiles } from '../src/services/files/files.service.js';
 import request from 'supertest';
 import { app, createUser, loginAs, PASSWORD, resetDb } from './helpers.js';
 
@@ -73,6 +74,15 @@ describe('shared file storage', () => {
     expect((await R.get(`/api/v1/files/${draft.body.id}`)).status).toBe(404);
     // Unauthenticated: never served.
     expect((await request(app).get(`/api/v1/files/${draft.body.id}`)).status).toBe(401);
+  });
+
+  it('cleans up drafts that were never attached after a day', async () => {
+    const { A } = await setup();
+    const old = (await A.post('/api/v1/files', { purpose: 'product_image', name: 'old.png', dataUrl: PNG() })).body as { id: string };
+    const fresh = (await A.post('/api/v1/files', { purpose: 'product_image', name: 'new.png', dataUrl: PNG() })).body as { id: string };
+    await prisma.storedFile.update({ where: { id: old.id }, data: { createdAt: new Date(Date.now() - 25 * 3_600_000) } });
+    expect(await cleanupDraftFiles()).toBe(1);
+    expect(await prisma.storedFile.count({ where: { id: { in: [old.id, fresh.id] } } })).toBe(1);
   });
 
   it('attaches leave documents and serves them only to people who may see the leave', async () => {

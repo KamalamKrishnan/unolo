@@ -1,0 +1,45 @@
+# Example production stack (single host). Prefer a managed PostgreSQL in real deployments:
+# drop the "db" service and point DATABASE_URL at it. Secrets come from production.env (not committed).
+#   cp deploy/production.env.example deploy/production.env   # fill in real values
+#   docker compose -f deploy/compose.prod.yml --env-file deploy/production.env build
+#   docker compose -f deploy/compose.prod.yml --env-file deploy/production.env run --rm migrate
+#   docker compose -f deploy/compose.prod.yml --env-file deploy/production.env up -d api web
+services:
+  db:
+    image: postgres:16.6-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - fieldops_pg_prod:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  migrate:
+    build: { context: .., dockerfile: deploy/api.Dockerfile, target: migrate }
+    env_file: production.env
+    depends_on: { db: { condition: service_healthy } }
+    restart: "no"
+
+  api:
+    build: { context: .., dockerfile: deploy/api.Dockerfile, target: api }
+    image: fieldops-api
+    env_file: production.env
+    depends_on: { db: { condition: service_healthy } }
+    restart: unless-stopped
+
+  web:
+    build: { context: .., dockerfile: deploy/web.Dockerfile, target: web }
+    image: fieldops-web
+    depends_on: [api]
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+volumes:
+  fieldops_pg_prod:

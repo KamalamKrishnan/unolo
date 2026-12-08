@@ -11,6 +11,7 @@ import { prisma } from '../../db.js';
 import type { AuthContext } from '../../middleware/auth.js';
 import { badRequest, notFound, tooManyRequests } from '../../utils/errors.js';
 import { employeeScope } from '../attendance/engine.js';
+import { logger } from '../../utils/logger.js';
 
 /** The file type from its first bytes. */
 export function sniffFileType(b: Buffer): FileType | null {
@@ -102,6 +103,23 @@ async function canSee(auth: AuthContext, f: { entityType: string | null; entityI
     default:
       return false;
   }
+}
+
+/** Deletes drafts never attached to a record (abandoned forms) across all companies. */
+export async function cleanupDraftFiles(now = new Date()) {
+  const { count } = await prisma.storedFile.deleteMany({ where: { entityId: null, createdAt: { lt: new Date(now.getTime() - DRAFT_TTL_MS) } } });
+  return count;
+}
+
+let draftTimer: NodeJS.Timeout | null = null;
+export function startDraftFileCleanup(intervalMs = 60 * 60_000) {
+  if (draftTimer) return;
+  draftTimer = setInterval(() => void cleanupDraftFiles().catch((err) => logger.error({ err }, 'draft file clean-up failed')), intervalMs);
+  draftTimer.unref();
+}
+export function stopDraftFileCleanup() {
+  if (draftTimer) clearInterval(draftTimer);
+  draftTimer = null;
 }
 
 /** For GET /files/:id: 404 for anything the caller may not see (no existence leak). */

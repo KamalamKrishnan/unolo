@@ -3,7 +3,7 @@
 Field-force management panel: attendance, live location, tasks, orders, expenses, leaves, clients and reports. "FieldOps" is a working name, set in `frontend/src/config/brand.ts`.
 
 ## Status
-Stage 4 (backend, database and authentication) is complete. Module screens follow; see [docs/IMPLEMENTATION_PROGRESS.md](docs/IMPLEMENTATION_PROGRESS.md).
+All modules, the second-pass features, visual refinement and production preparation are built; see [docs/IMPLEMENTATION_PROGRESS.md](docs/IMPLEMENTATION_PROGRESS.md). **The test suites written since Stage 3 have not been run yet** (owner's instruction); run `npm test` and `npm run e2e` before a production release. Production deployment, backup/restore and rollback: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Requirements
 - Node.js 20 or newer (developed on 24), npm 10 or newer
@@ -41,6 +41,14 @@ In development, "Forgot password" writes the reset link to the API log (`MAIL_TR
 | `npm test` | Unit and integration tests (Vitest; the API tests use the `fieldops_test` database) |
 | `npm run e2e` | Playwright: starts its own API on :4100 (`fieldops_e2e` database) and a production web build on :4173. Use `--workers=1` on machines with little free memory |
 
+## Testing
+- `npm run typecheck`: TypeScript in every workspace.
+- `npm test`: shared, API and web unit/integration tests (Vitest). The API tests need the Docker database (`fieldops_test`, created by `npm run db:up`) and truncate it between tests.
+- `npm run e2e`: Playwright on desktop, tablet and mobile viewports against its own API (:4100, `fieldops_e2e`) and a production web build (:4173). Run `npx playwright install chromium` once.
+
+## Production
+Docker images, an nginx config and an example production compose file are in `deploy/`. Configuration, first-run bootstrap (`node dist/scripts/bootstrap.js`), releases, rollback, backups and known limitations: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
 ## Layout
 ```
 frontend/          React + Vite + Tailwind app
@@ -48,9 +56,10 @@ backend/           Express + Prisma API (src/, prisma/schema.prisma, prisma/migr
 packages/shared/   Code shared by both: permission model, validation schemas, API types
 database/init/     SQL run when the Docker database is first created
 e2e/               Playwright tests
+deploy/            Dockerfiles, nginx config, production compose example
 docs/              Audit, design system, architecture, API, component inventory, progress
 ```
 
 ## Docs
 - [Reference audit](docs/REFERENCE_AUDIT.md) · [Page inventory](docs/PAGE_INVENTORY.md) · [Feature matrix](docs/FEATURE_MATRIX.md) · [User workflows](docs/USER_WORKFLOWS.md)
-- [Design system](docs/DESIGN_SYSTEM.md) · [Component inventory](docs/COMPONENT_INVENTORY.md) · [Architecture](docs/ARCHITECTURE.md) · [API](docs/API_DOCUMENTATION.md)
+- [Design system](docs/DESIGN_SYSTEM.md) · [Component inventory](docs/COMPONENT_INVENTORY.md) · [Architecture](docs/ARCHITECTURE.md) · [API](docs/API_DOCUMENTATION.md) · [Deployment](docs/DEPLOYMENT.md)

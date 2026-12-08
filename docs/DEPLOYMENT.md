@@ -1,0 +1,131 @@
+# Deployment and operations
+
+How to run FieldOps in production, back it up, upgrade it and roll it back. Local development is in the [README](../README.md).
+
+## 1. What runs
+
+| Piece | What it is | Image / artefact |
+|---|---|---|
+| **web** | The built React app (static files) served by nginx, which also proxies `/api` to the API | `deploy/web.Dockerfile` |
+| **api** | Express + Prisma on Node 22. Also runs the background jobs (report scheduler, notification clean-up, auto punch-out, webhook dispatcher, unused-upload clean-up) | `deploy/api.Dockerfile` (target `api`) |
+| **migrate** | One-off job per release: `prisma migrate deploy` | `deploy/api.Dockerfile` (target `migrate`) |
+| **PostgreSQL 16** | All data, **including uploaded files** (`StoredFile`, `ExpenseAttachment`: bytes in the database) | Managed PostgreSQL recommended |
+
+There is no external file storage, email, SMS or map-key provider. Uploads are kept in PostgreSQL; backups therefore include them (§5).
+
+**Run one API instance.** The background jobs run inside the API process. The report scheduler and webhook dispatcher claim each run/delivery with a conditional update, so a second instance would not double-send, but the auto punch-out and clean-up jobs have not been designed or tested for several instances. Scale vertically first.
+
+## 2. Configuration
+
+All API settings are environment variables, validated at start-up (`backend/src/config/env.ts`); the process refuses to start with an invalid or unsafe production configuration. Template: [`deploy/production.env.example`](../deploy/production.env.example) (copy to `deploy/production.env`, which is git-ignored).
+
+| Variable | Production value | Notes |
+|---|---|---|
+| `NODE_ENV` | `production` | Turns on the production checks below |
+| `DATABASE_URL` | `postgresql://…?schema=public&connection_limit=10` | `connection_limit` caps the Prisma pool per instance; keep the total under the server's `max_connections` |
+| `JWT_ACCESS_SECRET` | 48 random bytes, base64url | ≥ 32 characters; placeholders are rejected. Rotating it signs everyone out at their next refresh |
+| `ACCESS_TOKEN_TTL_MIN` / `REFRESH_TOKEN_TTL_DAYS` | 15 / 7 | |
+| `APP_URL` | `https://…` | **Required**, must be https. Used in invite and reset links |
+| `CORS_ORIGINS` | `https://…` (comma-separated) | **Required**, https only. Also the CSRF origin allow-list |
+| `COOKIE_SECURE` | `true` | **Required** |
+| `TRUST_PROXY` | number of proxies in front of the API | Needed for correct client IPs in rate limiting (nginx + load balancer = 2) |
+| `LOGIN_RATE_LIMIT` / `SENSITIVE_RATE_LIMIT` | 20 / 10 per 15 min per IP | Uploads/imports: 120 per 15 min per IP; everything else 600 per minute |
+| `MAIL_TRANSPORT` | empty | `log` is refused in production. With no provider, "Forgot password" reports that email is not configured; admins resend invites instead |
+| `ENABLE_DEVICE_SIMULATOR` | `false` | `true` is refused in production |
+| `LOG_LEVEL` | `info` | JSON logs to stdout; authorization headers, cookies, passwords and tokens are redacted |
+
+Web build arguments (baked into the bundle): `VITE_BRAND_NAME`, `VITE_BRAND_SHORT_NAME`, `VITE_MAP_PROVIDER`, `VITE_MAP_TILE_URL`, `VITE_MAP_ATTRIBUTION`. **Use your own tile server** (or a commercial one) in production: the public OpenStreetMap tile server's usage policy does not allow heavy use. If you change the tile host, update `img-src` in `deploy/nginx.conf`.
+
+## 3. First deployment
+
+```bash
+cp deploy/production.env.example deploy/production.env      # fill in real values
+docker compose -f deploy/compose.prod.yml --env-file deploy/production.env build
+docker compose -f deploy/compose.prod.yml --env-file deploy/production.env up -d db
+docker compose -f deploy/compose.prod.yml --env-file deploy/production.env run --rm migrate
+docker compose -f deploy/compose.prod.yml --env-file deploy/production.env up -d api web
+```
+
+Put a TLS-terminating load balancer or ingress in front of `web` (port 8080). HTTPS is mandatory: cookies are `Secure`.
+
+**First company and admin.** The demo seed (`npm run db:seed`) refuses to run in production and must not be used there. Run the bootstrap script once instead; it creates the company, the built-in roles and one admin login, and prints a one-time invite link for that admin to set their own password (no password is passed in):
+
+```bash
+docker compose -f deploy/compose.prod.yml --env-file deploy/production.env run --rm   -e BOOTSTRAP_COMPANY_NAME="Acme Field Services" -e BOOTSTRAP_ADMIN_EMAIL=ops@acme.example   -e BOOTSTRAP_ADMIN_NAME="Ops Admin" -e BOOTSTRAP_TIMEZONE=Asia/Kolkata -e BOOTSTRAP_CURRENCY=INR   api node dist/scripts/bootstrap.js
+```
+
+It refuses to run if the email is already registered. The admin then invites everyone else from Organization.
+
+**Health checks.** `GET /api/v1/health` returns `{status, db, dbLatencyMs, uptimeSec}` (503 when the database is unreachable); the API image's `HEALTHCHECK` uses it. The web container answers `GET /healthz`.
+
+## 4. Releases and rollback
+
+Every release:
+1. Back up the database (§5).
+2. Build and tag images (`fieldops-api:<version>`, `fieldops-web:<version>`).
+3. Run `migrate` with the new image. Migrations are forward-only SQL in `backend/prisma/migrations`; check `npx prisma migrate status` against production first.
+4. Restart `api`, then `web`.
+5. Watch `/api/v1/health` and the logs (`requestId` ties an error response to its log line).
+
+**Rollback.**
+- *No migration in the release:* redeploy the previous image tags.
+- *With a migration:* the migrations so far only add tables, columns, indexes and CHECK constraints, so the previous API version keeps working on the newer schema; redeploy the previous images. If a migration itself must be undone, restore the pre-release backup (§5): Prisma has no automatic down-migrations, and hand-written reversals should be tested on a copy first.
+
+## 5. Backup and restore
+
+All data, including uploaded files, is in PostgreSQL.
+
+```bash
+# Backup (custom format, compressed); run nightly and before each release
+pg_dump --format=custom --no-owner --file=fieldops-$(date +%F).dump "$DATABASE_URL"
+
+# Restore into an empty database
+createdb fieldops_restore
+pg_restore --no-owner --dbname=postgresql://…/fieldops_restore fieldops-2026-12-08.dump
+```
+
+- With a managed PostgreSQL, also turn on point-in-time recovery.
+- Keep backups off the database host, encrypted (they hold personal data and uploads).
+- **Test a restore** regularly: restore into a scratch database, point a staging API at it, run `npx prisma migrate status` and sign in.
+- Database size grows with uploads (up to 5 MB per file, 2 MB typical) and location samples; watch it.
+
+## 6. Security checklist
+
+Already in place: Argon-/scrypt-hashed passwords (never stored in plain text), short-lived access JWT + rotating refresh cookie (`HttpOnly`, `Secure`, `SameSite`), CSRF origin check + JSON-only bodies, permission checks on every API route (data scoped per company and per reporting line), Zod validation of every body and query, UUID-checked ids, Helmet headers, rate limits, uploaded file types sniffed from the bytes and downloads checked against the owning record, audit log of security-relevant actions, CSV-injection-safe exports.
+
+Operator duties: keep secrets in the platform's secret store (never in images or git), rotate `JWT_ACCESS_SECRET` if exposed, restrict database network access to the API, keep the base images patched (`node:22-bookworm-slim`, `nginx:1.27-alpine`, `postgres:16`), and run `npm audit` before each release.
+
+## 7. Performance notes
+
+- List endpoints are paginated (max 100 rows per page). CSV/XLSX exports and reports have per-report row and period limits (see API documentation).
+- Files are read whole from the database on download (max 5 MB each), with `Cache-Control: private` so browsers reuse them.
+- Location samples are the largest table; Site Attendance scans at most 100,000 samples per day.
+- Indexes cover every foreign key and the main filters (migration `20261208090522_production_indexes` added the remaining foreign-key indexes).
+- The web bundle is split per page (lazy routes); hashed assets are cached for a year by nginx.
+
+## 8. Dependency upgrade assessment (2026-12-08)
+
+Installed: Prisma **6.19.3**, Vite **5.4.21**, Vitest **2.1.9**, TypeScript 5.9, Node 24 (dev) / 22 (images).
+
+| Upgrade | What it involves for this codebase | Decision |
+|---|---|---|
+| **Prisma 7** | Major release: the datasource URL and other settings move to a `prisma.config.ts`; the new `prisma-client` generator with an explicit output path replaces `prisma-client-js`; database access goes through a driver adapter (`@prisma/adapter-pg`) instead of the Rust engine; ESM-first. Affects `db.ts`, every `@prisma/client` import, `Prisma.*` error/type usage, the seed, both Dockerfiles and the test setup. | **Deferred.** Prisma 6.19 is supported and works. The change touches the data layer everywhere and must be verified by the full backend suite, which the owner has asked not to run at present. Plan below. |
+| **Vite 6** (Vite 7 is also out) | Vite 6 mostly changes internals (Environment API) and some defaults; Vite 7 needs Node 20.19+/22.12+. Our config is small (React plugin, dev/preview proxy). Vitest must move in step (Vitest 3 supports Vite 5 and 6). | **Deferred**, low risk but no functional gain now; do it together with Vitest 3 when suites can be run. |
+| **Vitest 3** | Changes to reporters, `workspace`/`projects` config, mocking and some matcher behaviour; our tests use plain `describe/it/expect`, `vi.fn`, `vi.stubGlobal`. | **Deferred**, together with Vite 6. |
+
+**Security audit (`npm audit --omit=dev`, 2026-12-08):** 4 high-severity advisories, all in the Prisma CLI's configuration loader (`deepmerge-ts` stack exhaustion on recursive objects, `effect` ReDoS) via `prisma` → `@prisma/config`. They run only at build/migrate time on our own trusted configuration, not in the running API, so the runtime exposure is nil. The fix requires a Prisma release outside the 6.x line, so it is folded into the Prisma upgrade below. No advisories in the runtime dependencies of the API or the web app.
+
+**How to upgrade later (one at a time, each on its own branch):**
+1. Vitest 3 + Vite 6: bump `vitest`, `vite`, `@vitejs/plugin-react` in all workspaces; fix config warnings; run `npm test`, `npm run build`, `npm run e2e`. Rollback: revert the commit and `npm ci`.
+2. Prisma 7: follow Prisma's upgrade guide; add `prisma.config.ts`, switch the generator and add the PostgreSQL driver adapter in `db.ts`; regenerate; run the backend suite against a migrated copy of production data; rebuild the API image. Rollback: revert the commit, `npm ci`, `prisma generate` (the schema and migrations stay compatible, so no database rollback is needed).
+Re-read each project's release notes at upgrade time; details above reflect the releases known on 2026-12-08.
+
+## 9. Known limitations
+
+- **Tests not run since Stage 3.** Per the owner's instruction, the unit, integration and E2E suites written in Stages 3–8 have not been run. Run `npm test` and `npm run e2e` before the first production release.
+- No email/SMS delivery provider: password reset by email, communication rules and scheduled-report emails are logged or reported as not configured.
+- No first-run setup screen: the first company and admin are created with the bootstrap script (§3).
+- Single API instance (background jobs in-process).
+- Files live in PostgreSQL; very large volumes would call for object storage (the file service is the only place to change).
+- Excluded by design: June AI assistant, SMS, support chat, billing, SSO, AI connectors.
+- The mobile field app is out of scope; its API (`/tracking/*`) and a development device simulator exist.

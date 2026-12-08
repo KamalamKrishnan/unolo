@@ -83,7 +83,8 @@ A **device simulator** endpoint set (`/device/*`, API-key auth) lets tests and d
 ## Background jobs and outbound events (added 2026-12-08)
 Jobs run inside the API process on `setInterval` (unref'd; started in `server.ts`, never in tests):
 - report scheduler (every minute), notification clean-up (hourly)
-- auto punch out (`services/attendance/punchRules.ts`, every 15 min)
+- auto punch out (`services/attendance/punchRules.ts`, every 15 min; hours-based and after shift end)
+- unused upload clean-up (`services/files/files.service.ts`, hourly: drafts older than 24 h)
 - webhook dispatcher (`services/integrations/webhooks.service.ts`, every 30 s): retries due deliveries; each delivery row is claimed with a conditional update so concurrent runs never send it twice.
 
 Business events: the notification events (`services/notifications/events.ts`) call `publish()` (`services/integrations/bus.ts`) after the change is saved. `publish` queues webhook deliveries (`IntegrationLog`) and runs communication rules (`CommunicationLog`); it never throws, so an event cannot fail the request that raised it.

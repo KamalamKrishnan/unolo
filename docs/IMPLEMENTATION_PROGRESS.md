@@ -776,3 +776,29 @@ This development machine has 7.7 GB RAM with about 0.5 GB free during test runs.
 - Not done: pixel comparison against the reference screenshots (kept outside the repository); hover/focus states and every dialog of Stages 1–5 were not individually exercised.
 
 ## Stage 9: Production readiness
+
+**2026-12-08, branch `stage-11-production`.** Details and procedures: [DEPLOYMENT.md](DEPLOYMENT.md).
+
+### Reviewed
+- **Auth and sessions:** scrypt password hashes, 15-min access JWT + rotating refresh cookie (HttpOnly, Secure in production, SameSite strict on the refresh path), lockout after failed logins, CSRF origin check + JSON-only bodies. Every API route requires auth except health, login, refresh, logout and the password-reset pair (checked by script). Permissions and per-company/reporting-line scope are enforced in the services.
+- **Validation and errors:** Zod on every body/query, UUID-checked ids, one error handler that never returns internals (request id for support).
+- **Files:** type sniffed from bytes, size limits, record-level access on every download, private caching, nosniff/sandbox headers.
+- **Logs:** JSON, secrets redacted (authorization, cookies, passwords, tokens).
+- **Database:** forward-only migrations; seed refuses production; graceful shutdown disconnects Prisma.
+
+### Changed
+- **Production config guards** (`config/env.ts`): in production the API now also refuses to start without explicit https `CORS_ORIGINS` and `APP_URL`, or with a placeholder-looking `JWT_ACCESS_SECRET` (existing guards: Secure cookies, no log mail transport, no device simulator).
+- **Rate limit for uploads and CSV imports:** 120 per 15 min per IP (`uploadLimiter`).
+- **Unused upload clean-up job** (hourly) instead of only on the next upload.
+- **Foreign-key indexes:** migration `20261208090522_production_indexes` adds the 16 missing indexes (e.g. `Task.pjpRequestId`, `IntegrationLog.webhookId`, `ReportSchedule.ownerId`, `Client.templateId`).
+- **First-run bootstrap** (`backend/src/scripts/bootstrap.ts`, `npm run bootstrap -w backend`): creates the first company, built-in roles and an admin login, and prints a one-time invite link; refuses an existing email; never takes or stores a password.
+- **Deployment:** `deploy/api.Dockerfile` (targets `api` and `migrate`, non-root, health check), `deploy/web.Dockerfile` + `deploy/nginx.conf` (static app, `/api` proxy, CSP and security headers, immutable asset caching, SPA fallback), `deploy/compose.prod.yml`, `deploy/production.env.example`; `.dockerignore`; `deploy/production.env` git-ignored.
+- **Docs:** new `docs/DEPLOYMENT.md` (configuration, first deployment, releases and rollback, backup/restore, security checklist, performance notes, dependency assessment, known limitations); README status, testing and production sections.
+
+### Dependency upgrades
+Assessed, **not performed**: Prisma 7, Vite 6, Vitest 3 (reasons and step-by-step plans with rollback in DEPLOYMENT.md §8). Each needs the test suites to be run, which the owner has paused. `npm audit --omit=dev`: 4 high advisories, all in the Prisma CLI config loader (build/migrate time only); resolved by the Prisma upgrade.
+
+### Final acceptance status
+- Builds: typecheck clean; the API Docker image builds and, run with production settings against the local database, starts as a non-root user and passes `/api/v1/health`; startup is refused without https `CORS_ORIGINS`. The web image and nginx config were not built or run.
+- **Required tests have not been run** (owner's instruction since Stage 3; Stage 7 skipped). This is the one open acceptance item: run `npm test` and `npm run e2e` and fix failures before a production release.
+- No known critical or high-severity defects in the application code; known limitations are listed in DEPLOYMENT.md §9.

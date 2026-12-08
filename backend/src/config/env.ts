@@ -45,6 +45,10 @@ function load(): Env {
     if (!env.COOKIE_SECURE) throw new Error('COOKIE_SECURE must be true in production');
     if (env.MAIL_TRANSPORT === 'log') throw new Error('MAIL_TRANSPORT=log is for development only');
     if (env.ENABLE_DEVICE_SIMULATOR) throw new Error('ENABLE_DEVICE_SIMULATOR is for development only');
+    // Defaults point at localhost; production must name its real origins and URL.
+    if (!process.env.CORS_ORIGINS || env.CORS_ORIGINS.some((o) => !o.startsWith('https://'))) throw new Error('CORS_ORIGINS must list the https:// origins of the web app in production');
+    if (!process.env.APP_URL || !env.APP_URL.startsWith('https://')) throw new Error('APP_URL must be the https:// address of the web app in production');
+    if (/replace-with|change-?me|secret/i.test(env.JWT_ACCESS_SECRET)) throw new Error('JWT_ACCESS_SECRET looks like a placeholder; generate a random value');
   }
   return env;
 }

@@ -1,0 +1,14 @@
+# Keep images small and free of local secrets and data.
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+!**/.env.example
+deploy/production.env
+.git
+test-results
+playwright-report
+e2e
+docs
+**/*.log
+**/*.tsbuildinfo
