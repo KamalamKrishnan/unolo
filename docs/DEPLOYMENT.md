@@ -242,6 +242,42 @@ Re-read each project's release notes at upgrade time; details above reflect the 
 
 **Verification so far:** typecheck clean (backend incl. tests, seed and generated client); `prisma generate` and `prisma migrate status` work with the new config; a query through the adapter returns the existing data. **The test suites and E2E were not run** (owner's instruction); run `npm test -w backend` and `npm run e2e` before releasing.
 
+## 8b. Railway production (2026-12-09)
+
+Project **Unolo Production** (`05bc54fc-ea25-4386-ab75-ec424b992930`), environment `production`, workspace "Kamalam Krishnan's Projects". Source: `KamalamKrishnan/unolo` (`main`), release `6c67176`, deployed with `railway up` from a clean checkout of that commit (see "GitHub source" below).
+
+| Service | Build | Settings |
+|---|---|---|
+| `Postgres` | Railway template `postgres-ssl:18`, volume `postgres-volume` | Private only (`postgres.railway.internal:5432`), no public TCP proxy. App database `fieldops`, owned by the non-superuser login `fieldops` (password in the Postgres service variable `FIELDOPS_DB_PASSWORD`, generated). The template's own superuser/database (`postgres`/`railway`) are left as created |
+| `migrate` | `deploy/migrate.Dockerfile` | `prisma migrate deploy`; restart policy NEVER (runs once per deploy, then stops) |
+| `api` | `deploy/api.Dockerfile` | Port 4000, health check `/api/v1/health`, restart on failure; no public domain (reached only through `web`) |
+| `web` | `deploy/web.Dockerfile` | Port 8080, health check `/healthz`, restart on failure; public domain `https://web-production-62ae2069.up.railway.app`; `API_UPSTREAM=api.railway.internal:4000` |
+
+**Variables.** `api` and `migrate` use `DATABASE_URL=postgresql://fieldops:${{Postgres.FIELDOPS_DB_PASSWORD}}@${{Postgres.RAILWAY_PRIVATE_DOMAIN}}:5432/fieldops?schema=public&connection_limit=10` (a Railway reference, so no credential is copied). `api` also has `NODE_ENV=production`, `PORT=4000`, `LOG_LEVEL=info`, `RELEASE`, `JWT_ACCESS_SECRET` (generated, 64 chars), `ACCESS_TOKEN_TTL_MIN=15`, `REFRESH_TOKEN_TTL_DAYS=7`, `COOKIE_SECURE=true`, `TRUST_PROXY=2` (Railway edge + nginx), `LOGIN_RATE_LIMIT=20`, `SENSITIVE_RATE_LIMIT=10`, `ENABLE_DEVICE_SIMULATOR=false`, `APP_URL` and `CORS_ORIGINS` = the web domain. `MAIL_TRANSPORT` is unset (no email provider: password-reset email is not delivered). Each service sets `RAILWAY_DOCKERFILE_PATH`.
+
+**Database TLS on Railway.** `api`/`migrate` reach Postgres over Railway's private network, which Railway encrypts between services; the URL carries no `sslmode`, so the database protocol itself is not TLS on that hop. Railway's Postgres image uses a self-signed certificate that cannot be verified without pinning that instance's certificate, and connecting with verification turned off is not allowed by this project (`sslaccept=accept_invalid_certs` is refused). The database has no public endpoint. If a public or cross-network connection is ever needed, use TLS with a verifiable certificate as in §2 "PostgreSQL TLS".
+
+**Redeploy a release** (from a clean checkout of the commit, in dependency order; `railway link` the project first):
+
+```bash
+railway variables --service api --set "RELEASE=<commit>" --skip-deploys   # likewise migrate, web
+railway up --service migrate --detach      # wait for SUCCESS and "All migrations have been successfully applied"
+railway up --service api --detach          # wait for SUCCESS (health check passed)
+railway up --service web --detach
+```
+
+**Rollback:** `railway deployment list --service api` then redeploy the previous deployment from the dashboard (Deployments → ⋯ → Redeploy), or check out the previous commit and `railway up` again. Migrations are forward-only; restore a backup only if a migration must be undone.
+
+**Backups without a public endpoint** (runs `pg_dump` inside the Postgres container over Railway SSH and writes the file locally):
+
+```bash
+railway ssh --service Postgres -- sh -c 'PGPASSWORD="$FIELDOPS_DB_PASSWORD" pg_dump -h localhost -U fieldops -d fieldops --format=plain --no-owner' > fieldops-$(date -u +%Y%m%dT%H%M%SZ).sql
+```
+
+Pre-migration baseline of 2026-12-09 (empty new database): `C:/Users/kamal/Documents/unolo-backups/fieldops-premigrate-20261209T051709Z.sql` on the operator's machine. Copy backups to durable, encrypted storage.
+
+**GitHub source.** Railway's GitHub app was not authorized for this account when the project was set up, so the services were deployed from the CLI. To switch to automatic deploys from `main`: Railway → Account → connect GitHub and grant the Railway app access to `KamalamKrishnan/unolo`; then for `api`, `migrate` and `web`: Settings → Source → Connect Repo → `KamalamKrishnan/unolo`, branch `main` (keep the Dockerfile paths). Note that `migrate` then runs on every push.
+
 ## 9. Known limitations
 
 - **Tests not run since Stage 3.** Per the owner's instruction, the unit, integration and E2E suites written in Stages 3–8 have not been run. Run `npm test` and `npm run e2e` before the first production release.
