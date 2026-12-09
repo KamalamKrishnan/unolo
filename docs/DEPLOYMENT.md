@@ -251,7 +251,7 @@ Project **Unolo Production** (`05bc54fc-ea25-4386-ab75-ec424b992930`), environme
 | `Postgres` | Railway template `postgres-ssl:18`, volume `postgres-volume` | Private only (`postgres.railway.internal:5432`), no public TCP proxy. App database `fieldops`, owned by the non-superuser login `fieldops` (password in the Postgres service variable `FIELDOPS_DB_PASSWORD`, generated). The template's own superuser/database (`postgres`/`railway`) are left as created |
 | `migrate` | `deploy/migrate.Dockerfile` | `prisma migrate deploy`; restart policy NEVER (runs once per deploy, then stops) |
 | `api` | `deploy/api.Dockerfile` | Port 4000, health check `/api/v1/health`, restart on failure; no public domain (reached only through `web`) |
-| `web` | `deploy/web.Dockerfile` | Port 8080, health check `/healthz`, restart on failure; public domain `https://web-production-62ae2069.up.railway.app`; `API_UPSTREAM=api.railway.internal:4000` |
+| `web` | `deploy/web.Dockerfile` | Port 8080, health check `/healthz`, restart on failure; public domain `https://trackora-app.up.railway.app` (Railway service domain, renamed 2026-12-09; the original `web-production-62ae2069.up.railway.app` was retired); `API_UPSTREAM=api.railway.internal:4000` |
 
 **Variables.** `api` and `migrate` use `DATABASE_URL=postgresql://fieldops:${{Postgres.FIELDOPS_DB_PASSWORD}}@${{Postgres.RAILWAY_PRIVATE_DOMAIN}}:5432/fieldops?schema=public&connection_limit=10` (a Railway reference, so no credential is copied). `api` also has `NODE_ENV=production`, `PORT=4000`, `LOG_LEVEL=info`, `RELEASE`, `JWT_ACCESS_SECRET` (generated, 64 chars), `ACCESS_TOKEN_TTL_MIN=15`, `REFRESH_TOKEN_TTL_DAYS=7`, `COOKIE_SECURE=true`, `TRUST_PROXY=2` (Railway edge + nginx), `LOGIN_RATE_LIMIT=20`, `SENSITIVE_RATE_LIMIT=10`, `ENABLE_DEVICE_SIMULATOR=false`, `APP_URL` and `CORS_ORIGINS` = the web domain. `MAIL_TRANSPORT` is unset (no email provider: password-reset email is not delivered). Each service sets `RAILWAY_DOCKERFILE_PATH`.
 
@@ -265,6 +265,8 @@ railway up --service migrate --detach      # wait for SUCCESS and "All migration
 railway up --service api --detach          # wait for SUCCESS (health check passed)
 railway up --service web --detach
 ```
+
+**Changing the public address.** Add the new domain first and keep the old one until the new one is verified: create a second service domain on `web` (`railway domain --service web --port 8080`, or a custom domain), rename it if needed (`railway domain update <id> --service web --domain <label>`; Railway refuses names already taken), check HTTPS and `/api/v1/health` on it, then set the API's `CORS_ORIGINS` to include it and `APP_URL` to it (otherwise sign-in from the new address is refused with 403). Only then delete the old domain and drop it from `CORS_ORIGINS`. Invitation and reset links created earlier point at the old address; SSO redirect URIs must be updated at each identity provider.
 
 **Rollback:** `railway deployment list --service api` then redeploy the previous deployment from the dashboard (Deployments → ⋯ → Redeploy), or check out the previous commit and `railway up` again. Migrations are forward-only; restore a backup only if a migration must be undone.
 
@@ -287,7 +289,7 @@ Pre-migration baseline of 2026-12-09 (empty new database): `C:/Users/kamal/Docum
 **Enabling it** (nothing is enabled until all of this is done):
 1. Set `SSO_ENCRYPTION_KEY` on the **api** service (32 random bytes, base64: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`). Changing it later makes stored client secrets unreadable; re-enter them.
 2. Deploy the release that contains the `20261209060323_sso_oidc` migration (run `migrate` first).
-3. At the identity provider, create a **web** application (OIDC, authorization code) with redirect URI `<APP_URL>/api/v1/auth/sso/callback` (shown on the settings page, e.g. `https://web-production-62ae2069.up.railway.app/api/v1/auth/sso/callback`), scopes `openid email profile`, and assign the users.
+3. At the identity provider, create a **web** application (OIDC, authorization code) with redirect URI `<APP_URL>/api/v1/auth/sso/callback` (shown on the settings page, e.g. `https://trackora-app.up.railway.app/api/v1/auth/sso/callback`), scopes `openid email profile`, and assign the users.
 4. In Settings → Single Sign-On enter the issuer URL (e.g. `https://login.microsoftonline.com/<tenant-id>/v2.0`, `https://accounts.google.com`, `https://<org>.okta.com`), client ID, client secret and the allowed email domains, turn it on and save (the server checks the provider's discovery document before saving).
 5. Sign out and sign in with SSO once to confirm.
 
