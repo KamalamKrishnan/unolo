@@ -13,12 +13,22 @@ import { DEFAULT_ROLE_PERMISSIONS, DEFAULT_ROLE_SCOPE, MODULES, ROLE_LABELS, typ
 import { prisma } from '../db.js';
 import { createInvite, unusablePasswordHash } from '../services/invites.js';
 
+/** Same check as Settings → Account: accepts IANA aliases such as Asia/Kolkata, which ICU lists as Asia/Calcutta. */
+function isTimeZone(tz: string) {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const input = z
   .object({
     BOOTSTRAP_COMPANY_NAME: z.string().trim().min(2).max(100),
     BOOTSTRAP_ADMIN_EMAIL: z.email().max(60).transform((v) => v.trim()),
     BOOTSTRAP_ADMIN_NAME: z.string().trim().min(2).max(120),
-    BOOTSTRAP_TIMEZONE: z.string().default('Asia/Kolkata').refine((tz) => Intl.supportedValuesOf('timeZone').includes(tz), 'Unknown IANA time zone'),
+    BOOTSTRAP_TIMEZONE: z.string().default('Asia/Kolkata').refine(isTimeZone, 'Unknown IANA time zone'),
     BOOTSTRAP_CURRENCY: z.string().regex(/^[A-Z]{3}$/).default('INR'),
   })
   .safeParse(process.env);
