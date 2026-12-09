@@ -55,7 +55,7 @@ export function ForgotPasswordPage() {
                 {formError}
               </p>
             )}
-            <TextField label="Email" type="email" autoComplete="username" placeholder="name@company.com" leftIcon={<Mail />} error={errors.email?.message} {...register('email')} />
+            <TextField label="Email address" type="email" inputMode="email" autoComplete="username" placeholder="Enter your email address" leftIcon={<Mail />} error={errors.email?.message} {...register('email')} />
             <Button type="submit" fullWidth loading={isSubmitting}>
               Send reset link
             </Button>

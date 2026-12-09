@@ -27,17 +27,17 @@ export interface BrandConfig {
 const env = import.meta.env;
 
 export const brand: BrandConfig = {
-  name: env.VITE_BRAND_NAME ?? 'FieldOps',
-  shortName: env.VITE_BRAND_SHORT_NAME ?? 'FO',
+  name: env.VITE_BRAND_NAME ?? 'Trackora',
+  shortName: env.VITE_BRAND_SHORT_NAME ?? 'TR',
   logoUrl: env.VITE_BRAND_LOGO_URL || undefined,
-  tagline: 'Attendance, live location and field-team operations in one place.',
+  tagline: 'Workforce and field operations, in clear view.',
   colors: {
     primary: env.VITE_BRAND_PRIMARY ?? '#2563EB',
     primaryHover: env.VITE_BRAND_PRIMARY_HOVER ?? '#1D4ED8',
     navActive: env.VITE_BRAND_NAV_ACTIVE ?? '#1565C0',
     navActiveBg: '#E5E7EB',
     canvas: '#E8EAED',
-    authHero: env.VITE_BRAND_AUTH_HERO ?? '#1A4BFF',
+    authHero: env.VITE_BRAND_AUTH_HERO ?? '#1739A6',
     accountHeader: '#0F2147',
   },
 };

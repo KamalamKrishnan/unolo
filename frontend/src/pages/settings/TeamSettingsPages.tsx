@@ -408,7 +408,7 @@ export function ComplianceSettingsPage() {
   };
 
   return (
-    <SettingsCard title="Compliance" description="When employees’ phones stop FieldOps from tracking reliably (app or location settings), the Dashboard → Compliance page lists them. This sets when someone is flagged.">
+    <SettingsCard title="Compliance" description="When employees’ phones stop Trackora from tracking reliably (app or location settings), the Dashboard → Compliance page lists them. This sets when someone is flagged.">
       <div className="flex flex-col gap-4 p-5">
         {q.error ? (
           <ErrorState description={q.error.message} onRetry={() => void q.refetch()} />

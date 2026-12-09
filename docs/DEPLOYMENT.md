@@ -278,6 +278,21 @@ Pre-migration baseline of 2026-12-09 (empty new database): `C:/Users/kamal/Docum
 
 **GitHub source.** Railway's GitHub app was not authorized for this account when the project was set up, so the services were deployed from the CLI. To switch to automatic deploys from `main`: Railway → Account → connect GitHub and grant the Railway app access to `KamalamKrishnan/unolo`; then for `api`, `migrate` and `web`: Settings → Source → Connect Repo → `KamalamKrishnan/unolo`, branch `main` (keep the Dockerfile paths). Note that `migrate` then runs on every push.
 
+## 8c. Single sign-on (OpenID Connect)
+
+**Model.** Each workspace (company) can register one OpenID Connect provider in **Settings → Single Sign-On** (Microsoft Entra ID, Google Workspace, Okta, Auth0, Keycloak and other OIDC providers). The user types their email on the sign-in page and chooses **Continue with Single Sign-On**; the email's domain selects the workspace (each domain belongs to at most one workspace), and the browser is sent to that workspace's provider.
+
+**Security.** Authorization code flow with PKCE (S256). `state`, `nonce` and the PKCE verifier are kept in a 10-minute signed, httpOnly cookie scoped to `/api/v1/auth/sso`. The ID token's signature is verified against the provider's JWKS, plus issuer, audience (client ID), expiry and nonce; `email_verified: false` is refused. Sign-in succeeds only if the verified email's domain is allowed for that workspace **and** an active login with that email already exists **in that workspace**: no accounts are created automatically and no one can be signed into another workspace. Client secrets are AES-256-GCM encrypted with `SSO_ENCRYPTION_KEY` and never returned by the API or logged. Provider URLs must be https in production.
+
+**Enabling it** (nothing is enabled until all of this is done):
+1. Set `SSO_ENCRYPTION_KEY` on the **api** service (32 random bytes, base64: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`). Changing it later makes stored client secrets unreadable; re-enter them.
+2. Deploy the release that contains the `20261209060323_sso_oidc` migration (run `migrate` first).
+3. At the identity provider, create a **web** application (OIDC, authorization code) with redirect URI `<APP_URL>/api/v1/auth/sso/callback` (shown on the settings page, e.g. `https://web-production-62ae2069.up.railway.app/api/v1/auth/sso/callback`), scopes `openid email profile`, and assign the users.
+4. In Settings → Single Sign-On enter the issuer URL (e.g. `https://login.microsoftonline.com/<tenant-id>/v2.0`, `https://accounts.google.com`, `https://<org>.okta.com`), client ID, client secret and the allowed email domains, turn it on and save (the server checks the provider's discovery document before saving).
+5. Sign out and sign in with SSO once to confirm.
+
+If `APP_URL` changes (e.g. a custom domain), update the redirect URI at every provider.
+
 ## 9. Known limitations
 
 - **Tests not run since Stage 3.** Per the owner's instruction, the unit, integration and E2E suites written in Stages 3–8 have not been run. Run `npm test` and `npm run e2e` before the first production release.

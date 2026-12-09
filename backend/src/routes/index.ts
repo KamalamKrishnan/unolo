@@ -21,6 +21,7 @@ import { fieldSettingsRouter } from './fieldSettings.js';
 import { filesRouter } from './files.js';
 import { importsRouter } from './imports.js';
 import { announcementsRouter } from './announcements.js';
+import { ssoRouter } from './sso.js';
 
 export const api = Router();
 
@@ -74,3 +75,4 @@ api.use(fieldSettingsRouter);
 api.use(filesRouter);
 api.use(importsRouter);
 api.use(announcementsRouter);
+api.use(ssoRouter);

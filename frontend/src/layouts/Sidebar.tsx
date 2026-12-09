@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
+import { NavLink, useLocation, useMatch, useResolvedPath } from 'react-router-dom';
 import { ArrowLeft, Palette, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { MODULE_NAV, SECONDARY_NAV, SETTINGS_NAV, moduleForPath, type ModuleDef } from '@/config/navigation';
 import { usePermissions } from '@/hooks/usePermission';
-import { useSession } from '@/contexts/SessionContext';
+import { brand } from '@/config/brand';
 import { BrandMark } from '@/components/BrandMark';
 import { Badge, Modal, NotConfiguredState, Tooltip } from '@/components/ui';
 
@@ -16,35 +16,51 @@ interface SidebarProps {
   onClose?: () => void;
 }
 
-const itemBase = 'flex h-9 items-center gap-3 rounded-lg px-2 text-sm transition-colors duration-150 [&>svg]:h-5 [&>svg]:w-5 [&>svg]:shrink-0';
-const itemIdle = 'text-nav-idle hover:bg-gray-100 hover:text-ink';
-const itemActive = 'bg-nav-active-bg text-nav-active';
+/** One visual weight for every navigation icon: 20px, 1.75 stroke (lucide outline family). */
+const itemBase =
+  'group flex h-9 items-center gap-3 rounded-lg px-2.5 text-sm transition-colors duration-150 [&>svg]:h-5 [&>svg]:w-5 [&>svg]:shrink-0 [&>svg]:[stroke-width:1.75] focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary';
+const itemIdle = 'text-nav-idle hover:bg-gray-100 hover:text-ink [&>svg]:text-ink-muted hover:[&>svg]:text-ink';
+const itemActive = 'bg-primary/10 font-medium text-nav-active [&>svg]:text-primary';
 
 function NavItem({ to, icon, label, active, collapsed, onNavigate, end }: { to: string; icon: ReactNode; label: string; active?: boolean; collapsed: boolean; onNavigate?: () => void; end?: boolean }) {
-  const link = (
-    <NavLink
-      to={to}
-      end={end}
-      onClick={onNavigate}
-      aria-current={active ? 'page' : undefined}
-      className={({ isActive }) => cn(itemBase, (active ?? isActive) ? itemActive : itemIdle, collapsed && 'justify-center px-0')}
-    >
-      {icon}
-      <span className={cn('truncate', collapsed && 'sr-only')}>{label}</span>
-    </NavLink>
-  );
+  // Active state is computed here and passed as a plain string: the tooltip trigger (Radix Slot) merges
+  // className as strings, which would turn NavLink's function className into literal text when collapsed.
+  const match = useMatch({ path: useResolvedPath(to).pathname, end: !!end });
+  const isActive = active ?? !!match;
   return (
     <li>
       <Tooltip content={label} side="right" disabled={!collapsed}>
-        {link}
+        <NavLink
+          to={to}
+          end={end}
+          onClick={onNavigate}
+          aria-current={isActive ? 'page' : undefined}
+          className={cn(itemBase, isActive ? itemActive : itemIdle, collapsed && 'justify-center px-0')}
+        >
+          {icon}
+          <span className={cn('truncate', collapsed && 'sr-only')}>{label}</span>
+        </NavLink>
       </Tooltip>
     </li>
   );
 }
 
+/** The single collapse/expand control, pinned to the bottom of the sidebar in both states. */
+function CollapseToggle({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
+  const label = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+  const Icon = collapsed ? PanelLeftOpen : PanelLeftClose;
+  return (
+    <Tooltip content={label} side="right" disabled={!collapsed}>
+      <button type="button" onClick={onToggle} aria-label={label} aria-expanded={!collapsed} className={cn(itemBase, itemIdle, 'w-full', collapsed && 'justify-center px-0')}>
+        <Icon aria-hidden />
+        <span className={cn('truncate', collapsed && 'sr-only')}>Collapse</span>
+      </button>
+    </Tooltip>
+  );
+}
+
 export function Sidebar({ collapsed, onToggleCollapsed, mobile, onClose }: SidebarProps) {
   const { pathname } = useLocation();
-  const { session } = useSession();
   const { can } = usePermissions();
   const [supportOpen, setSupportOpen] = useState(false);
   const inSettings = pathname === '/settings' || pathname.startsWith('/settings/');
@@ -57,62 +73,46 @@ export function Sidebar({ collapsed, onToggleCollapsed, mobile, onClose }: Sideb
   return (
     <aside
       aria-label="Main navigation"
-      className={cn('flex h-full flex-col border-r border-line-subtle bg-white transition-[width] duration-200', isCollapsed ? 'w-sidebar-collapsed' : 'w-sidebar')}
+      className={cn('flex h-full flex-col border-r border-line-subtle bg-white transition-[width] duration-200 ease-out', isCollapsed ? 'w-sidebar-collapsed' : 'w-sidebar')}
     >
-      {/* Brand row */}
-      <div className={cn('flex h-header shrink-0 items-center gap-2 px-3', isCollapsed && 'justify-center px-0')}>
-        {inSettings && !isCollapsed ? (
-          <NavLink to="/" className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1 py-1 text-xl font-medium text-ink hover:bg-gray-50" aria-label="Settings, back to app">
-            <ArrowLeft aria-hidden className="h-5 w-5 shrink-0" />
-            Settings
-          </NavLink>
-        ) : (
-          <div className={cn('flex min-w-0 items-center gap-2', !isCollapsed && 'flex-1')}>
-            {session.company.logoUrl ? <img src={session.company.logoUrl} alt="" width={32} height={32} className="h-8 w-8 shrink-0 rounded-lg object-contain" /> : <BrandMark size={32} />}
-            {!isCollapsed && <span className="truncate text-sm font-medium uppercase tracking-wide text-ink" title={session.company.name}>{session.company.name}</span>}
-          </div>
-        )}
-        {mobile ? (
-          <button type="button" aria-label="Close navigation" onClick={onClose} className="rounded-md p-1.5 text-ink hover:bg-gray-100">
-            <X className="h-5 w-5" />
+      {/* Application brand (never the organization name) */}
+      <div className={cn('flex h-header shrink-0 items-center gap-2 px-4', isCollapsed && 'justify-center px-0')}>
+        <NavLink
+          to="/"
+          onClick={onClose}
+          className={cn('flex min-w-0 items-center gap-2.5 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary', isCollapsed ? 'justify-center' : 'flex-1')}
+          aria-label={`${brand.name} home`}
+        >
+          <BrandMark size={30} />
+          {!isCollapsed && <span className="truncate text-[17px] font-semibold tracking-[-0.02em] text-ink">{brand.name}</span>}
+        </NavLink>
+        {mobile && (
+          <button type="button" aria-label="Close navigation" onClick={onClose} className="rounded-md p-1.5 text-ink-muted hover:bg-gray-100 hover:text-ink">
+            <X className="h-5 w-5" strokeWidth={1.75} />
           </button>
-        ) : (
-          !isCollapsed && (
-            <button type="button" aria-label="Collapse sidebar" onClick={onToggleCollapsed} className="rounded-md p-1.5 text-ink hover:bg-gray-100">
-              <PanelLeftClose className="h-5 w-5" />
-            </button>
-          )
         )}
       </div>
 
-      <nav className="scrollbar-thin flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-3 pt-2">
+      <nav className="scrollbar-thin flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-3 pt-1">
         {inSettings ? (
-          <ul className="flex flex-col gap-2">
+          <ul className="flex flex-col gap-1">
+            <NavItem to="/" icon={<ArrowLeft aria-hidden />} label="Back to app" active={false} collapsed={isCollapsed} onNavigate={onClose} />
+            {!isCollapsed && <li className="px-2.5 pb-1 pt-3 text-xs font-medium uppercase tracking-wide text-ink-muted">Settings</li>}
             {SETTINGS_NAV.filter((s) => can(s.permission)).map((s) => (
               <NavItem key={s.path} to={s.path} end={s.path === '/settings'} icon={<s.icon aria-hidden />} label={s.label} collapsed={isCollapsed} onNavigate={onClose} />
             ))}
           </ul>
         ) : (
           <>
-            <ul className="flex flex-col gap-2">
+            <ul className="flex flex-col gap-1">
               {MODULE_NAV.map((m) => {
                 const entry = entryFor(m);
                 if (!entry) return null;
-                return (
-                  <NavItem
-                    key={m.key}
-                    to={entry.path}
-                    icon={<m.icon aria-hidden />}
-                    label={m.label}
-                    active={activeModule?.key === m.key}
-                    collapsed={isCollapsed}
-                    onNavigate={onClose}
-                  />
-                );
+                return <NavItem key={m.key} to={entry.path} icon={<m.icon aria-hidden />} label={m.label} active={activeModule?.key === m.key} collapsed={isCollapsed} onNavigate={onClose} />;
               })}
             </ul>
-            <div className="my-3 h-px bg-line" />
-            <ul className="flex flex-col gap-2">
+            <div className="my-3 h-px bg-line-subtle" />
+            <ul className="flex flex-col gap-1">
               <li>
                 <Tooltip content={SECONDARY_NAV.support.label} side="right" disabled={!isCollapsed}>
                   <button type="button" onClick={() => setSupportOpen(true)} className={cn(itemBase, itemIdle, 'w-full', isCollapsed && 'justify-center px-0')}>
@@ -130,11 +130,9 @@ export function Sidebar({ collapsed, onToggleCollapsed, mobile, onClose }: Sideb
         )}
       </nav>
 
-      {isCollapsed && (
-        <div className="flex justify-center border-t border-line-subtle py-2">
-          <button type="button" aria-label="Expand sidebar" onClick={onToggleCollapsed} className="rounded-md p-1.5 text-ink hover:bg-gray-100">
-            <PanelLeftOpen className="h-5 w-5" />
-          </button>
+      {!mobile && (
+        <div className="shrink-0 border-t border-line-subtle px-3 py-2">
+          <CollapseToggle collapsed={isCollapsed} onToggle={onToggleCollapsed} />
         </div>
       )}
 

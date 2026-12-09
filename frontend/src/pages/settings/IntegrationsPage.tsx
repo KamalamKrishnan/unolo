@@ -63,7 +63,7 @@ function SecretModal({ secret, onClose }: { secret: string | null; onClose: () =
       onOpenChange={(o) => !o && onClose()}
       size="lg"
       title="Copy the signing secret"
-      description="This is the only time the full secret is shown. Use it to check the X-FieldOps-Signature header of each delivery."
+      description="This is the only time the full secret is shown. Use it to check the X-FieldOps-Signature header of each delivery (the header name is kept for compatibility)."
       footer={<Button onClick={onClose}>Done</Button>}
     >
       <div className="flex gap-2">
@@ -140,7 +140,7 @@ function WebhookModal({ hook, open, onClose, onSecret }: { hook: WebhookDTO | nu
       onOpenChange={(o) => !o && !pending && onClose()}
       size="lg"
       title={hook ? 'Edit Webhook' : 'Add Webhook'}
-      description="FieldOps sends a signed JSON POST to this URL when a chosen event happens. Failed deliveries are retried up to 5 times."
+      description="Trackora sends a signed JSON POST to this URL when a chosen event happens. Failed deliveries are retried up to 5 times."
       footer={
         <>
           <Button variant="outline" onClick={onClose} disabled={pending}>
@@ -376,7 +376,7 @@ export default function IntegrationsSettingsPage() {
   return (
     <SettingsCard
       title="Integrations"
-      description="Connect FieldOps to other systems. Webhooks send events to your own endpoint; packaged connectors need a provider configured on the server."
+      description="Connect Trackora to other systems. Webhooks send events to your own endpoint; packaged connectors need a provider configured on the server."
       actions={
         canEdit &&
         tab === 'webhooks' && (

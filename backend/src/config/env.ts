@@ -30,6 +30,14 @@ const schema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((v) => v === 'true'),
+  /**
+   * Single sign-on: 32 random bytes, base64 (encrypts each workspace's OIDC client secret at rest).
+   * Unset = SSO cannot be configured or used. Generate: node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+   */
+  SSO_ENCRYPTION_KEY: z
+    .string()
+    .optional()
+    .refine((v) => !v || Buffer.from(v, 'base64').length === 32, 'SSO_ENCRYPTION_KEY must be 32 bytes, base64-encoded'),
 });
 
 export type Env = z.infer<typeof schema>;

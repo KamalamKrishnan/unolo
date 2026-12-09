@@ -688,7 +688,7 @@ export function ApiTokensSettingsPage() {
     <>
       <SettingsCard
         title="API Access Tokens"
-        description="Keys let other systems read FieldOps data. They are read-only and limited to the modules you choose."
+        description="Keys let other systems read Trackora data. They are read-only and limited to the modules you choose."
         actions={
           canEdit && (
             <Button leftIcon={<KeyRound />} onClick={() => setCreating(true)}>

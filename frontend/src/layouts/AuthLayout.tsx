@@ -1,199 +1,103 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { BatteryMedium, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Copyright, IndianRupee, MapPin, Receipt, Wifi } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { CheckCircle2, ListChecks, MapPin, UserCheck } from 'lucide-react';
 import { brand } from '@/config/brand';
+import { TrackoraLogo } from '@/components/TrackoraLogo';
 import { BrandMark } from '@/components/BrandMark';
-import { cn } from '@/lib/cn';
 
-interface Slide {
-  title: string;
-  body: string;
-  card: ReactNode;
-}
-
-/** Original illustration cards (fictional people and data). */
-function DeviceCard({ children }: { children: ReactNode }) {
-  return <div className="w-[400px] max-w-full rounded-2xl bg-white p-5 text-left text-ink shadow-[0_20px_50px_rgba(0,0,0,0.25)]">{children}</div>;
-}
-
-const SLIDES: Slide[] = [
-  {
-    title: 'See your field team in real time',
-    body: 'Live location, attendance and task progress for every field employee, on one screen.',
-    card: (
-      <DeviceCard>
-        <div className="flex items-center gap-3 border-l-4 border-primary pl-3">
-          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-gray-100 text-sm font-semibold text-ink-table">AR</span>
-          <div className="min-w-0 flex-1">
-            <p className="text-base font-medium">Anita Rao</p>
-            <p className="text-sm text-ink-muted">+91 90000 12345</p>
-          </div>
-          <Wifi className="h-4 w-4 text-success" aria-hidden />
-          <span className="flex items-center gap-1 text-xs font-semibold"><BatteryMedium className="h-4 w-4 text-danger" aria-hidden />34%</span>
-        </div>
-        <div className="mt-4 overflow-hidden rounded-xl border border-line">
-          <div className="flex items-center justify-between bg-info-soft px-3 py-2 text-sm">
-            <span className="text-info-ink">Attendance IN : 09:12 AM</span>
-            <span className="text-ink">Timeline</span>
-          </div>
-          <div className="flex items-center gap-3 border-t border-line px-3 py-2.5 text-sm">
-            <MapPin className="h-4 w-4 text-ink-muted" aria-hidden />
-            <span className="text-ink-muted">Location</span>
-            <span className="ml-auto truncate">MG Road, Bengaluru</span>
-          </div>
-          <div className="flex items-center gap-3 border-t border-line px-3 py-2.5 text-sm">
-            <ClipboardList className="h-4 w-4 text-ink-muted" aria-hidden />
-            <span className="text-ink-muted">Task</span>
-            <span className="ml-auto truncate">Store audit · 10:30 AM</span>
-            <ChevronDown className="h-4 w-4" aria-hidden />
-          </div>
-        </div>
-      </DeviceCard>
-    ),
-  },
-  {
-    title: 'Attendance without the paperwork',
-    body: 'Punches, shifts, rosters and leave in a single muster you can trust.',
-    card: (
-      <DeviceCard>
-        <p className="mb-3 text-sm font-medium">Attendance Muster · This week</p>
-        {[
-          ['Kabir Kapoor', ['P', 'P', 'P', 'WO', 'P']],
-          ['Isha Das', ['P', 'A', 'P', 'P', 'PH']],
-          ['Rohan Sen', ['P', 'P', 'L', 'P', 'P']],
-        ].map(([name, days]) => (
-          <div key={name as string} className="flex items-center gap-2 border-t border-line-subtle py-2 text-sm">
-            <span className="w-28 truncate">{name as string}</span>
-            {(days as string[]).map((d, i) => (
-              <span
-                key={i}
-                className={cn(
-                  'flex h-7 w-9 items-center justify-center rounded text-xs font-semibold',
-                  d === 'P' && 'bg-success-soft text-success-ink',
-                  d === 'A' && 'bg-danger-soft text-danger-ink',
-                  d === 'WO' && 'bg-gray-100 text-ink-muted',
-                  d === 'PH' && 'bg-info-soft text-info-ink',
-                  d === 'L' && 'bg-warning-soft text-warning-ink',
-                )}
-              >
-                {d}
-              </span>
-            ))}
-          </div>
-        ))}
-      </DeviceCard>
-    ),
-  },
-  {
-    title: 'Orders and expenses from the field',
-    body: 'Capture orders and claims on the go, then review and approve them here.',
-    card: (
-      <DeviceCard>
-        <div className="flex items-center justify-between">
-          <p className="text-sm font-medium">Today</p>
-          <span className="rounded-full bg-success-soft px-2 py-0.5 text-xs font-medium text-success-ink">3 approved</span>
-        </div>
-        {[
-          [Receipt, 'Order #1042 · Green Mart', '₹ 18,450'],
-          [IndianRupee, 'Travel claim · 42 km', '₹ 504'],
-          [Receipt, 'Order #1043 · City Foods', '₹ 9,120'],
-        ].map(([Icon, label, amt], i) => {
-          const I = Icon as typeof Receipt;
-          return (
-            <div key={i} className="mt-3 flex items-center gap-3 rounded-lg border border-line px-3 py-2.5 text-sm">
-              <I className="h-4 w-4 text-primary" aria-hidden />
-              <span className="truncate">{label as string}</span>
-              <span className="ml-auto font-medium tabular-nums">{amt as string}</span>
-            </div>
-          );
-        })}
-      </DeviceCard>
-    ),
-  },
-];
-
-function Carousel() {
-  const [index, setIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
-  const reduceMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
-  useEffect(() => {
-    if (paused || reduceMotion) return;
-    const t = setInterval(() => setIndex((i) => (i + 1) % SLIDES.length), 6000);
-    return () => clearInterval(t);
-  }, [paused, reduceMotion]);
-
-  const go = (d: number) => setIndex((i) => (i + d + SLIDES.length) % SLIDES.length);
-  const slide = SLIDES[index]!;
-
+/**
+ * Static product preview for the sign-in page. Figures are illustrative and no person is named, so nothing
+ * here can be mistaken for live workspace data.
+ */
+function ProductPreview() {
+  const kpis = [
+    { icon: UserCheck, label: 'Present today', value: '92%' },
+    { icon: ListChecks, label: 'Tasks completed', value: '38 / 45' },
+    { icon: MapPin, label: 'Active in field', value: '24' },
+  ];
   return (
-    <section
-      aria-roledescription="carousel"
-      aria-label="Product highlights"
-      className="flex min-h-0 flex-1 flex-col"
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onFocus={() => setPaused(true)}
-      onBlur={() => setPaused(false)}
-    >
-      <div aria-live={paused ? 'polite' : 'off'} className="flex min-h-0 flex-1 flex-col justify-center">
-        <div role="group" aria-roledescription="slide" aria-label={`${index + 1} of ${SLIDES.length}`} key={index} className="animate-fade-in">
-          <div className="flex justify-center px-4">{slide.card}</div>
-          <h2 className="mt-14 text-2xl font-medium">{slide.title}</h2>
-          <p className="mt-2 max-w-md text-base text-white/90">{slide.body}</p>
+    <figure aria-hidden className="w-full max-w-[460px] select-none">
+      <div className="rounded-2xl border border-white/15 bg-white/95 p-5 text-ink shadow-[0_24px_60px_-20px_rgba(2,12,40,0.55)]">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <BrandMark size={22} />
+            <span className="text-sm font-semibold tracking-[-0.01em]">Operations overview</span>
+          </div>
+          <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-info-ink">Today</span>
         </div>
-      </div>
-      <div className="flex items-center justify-between pb-8 pt-6">
-        <button type="button" onClick={() => go(-1)} aria-label="Previous slide" className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-ink hover:bg-white/90">
-          <ChevronLeft className="h-4 w-4" />
-        </button>
-        <div className="flex gap-3" role="group" aria-label="Choose slide">
-          {SLIDES.map((s, i) => (
-            <button
-              key={s.title}
-              type="button"
-              onClick={() => setIndex(i)}
-              aria-label={`Slide ${i + 1}: ${s.title}`}
-              aria-current={i === index ? 'true' : undefined}
-              className={cn('h-2 rounded-full transition-all', i === index ? 'w-6 bg-white' : 'w-2 bg-white/60 hover:bg-white/80')}
-            />
+        <div className="mt-4 grid grid-cols-3 gap-2.5">
+          {kpis.map(({ icon: Icon, label, value }) => (
+            <div key={label} className="rounded-xl border border-line px-3 py-2.5">
+              <Icon className="h-4 w-4 text-primary" strokeWidth={1.75} />
+              <p className="mt-2 text-lg font-semibold tabular-nums leading-none">{value}</p>
+              <p className="mt-1 text-[11px] leading-tight text-ink-muted">{label}</p>
+            </div>
           ))}
         </div>
-        <button type="button" onClick={() => go(1)} aria-label="Next slide" className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-ink hover:bg-white/90">
-          <ChevronRight className="h-4 w-4" />
-        </button>
+        <div className="mt-3 overflow-hidden rounded-xl border border-line bg-[#F5F8FF]">
+          {/* Abstract route map: a field visit route with completed and upcoming stops */}
+          <svg viewBox="0 0 400 120" className="block h-28 w-full">
+            <defs>
+              <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+                <path d="M20 0H0V20" fill="none" stroke="#E3E9F6" strokeWidth="1" />
+              </pattern>
+            </defs>
+            <rect width="400" height="120" fill="url(#grid)" />
+            <path d="M30 92 C 90 92, 90 38, 150 38 S 230 86, 285 70 S 350 28, 372 30" fill="none" stroke="rgb(var(--color-primary))" strokeWidth="3" strokeLinecap="round" />
+            <path d="M285 70 S 350 28, 372 30" fill="none" stroke="#FFFFFF" strokeWidth="3" strokeDasharray="1 7" strokeLinecap="round" />
+            {[
+              [30, 92, true],
+              [150, 38, true],
+              [285, 70, true],
+              [372, 30, false],
+            ].map(([x, y, done], i) => (
+              <g key={i}>
+                <circle cx={x as number} cy={y as number} r="8" fill={done ? 'rgb(var(--color-primary))' : '#FFFFFF'} stroke="rgb(var(--color-primary))" strokeWidth="2.5" />
+                {done && <circle cx={x as number} cy={y as number} r="2.6" fill="#FFFFFF" />}
+              </g>
+            ))}
+          </svg>
+          <div className="flex items-center gap-2 border-t border-line bg-white px-3 py-2 text-xs text-ink-muted">
+            <CheckCircle2 className="h-3.5 w-3.5 text-success" strokeWidth={1.75} />
+            3 of 4 planned visits completed
+          </div>
+        </div>
       </div>
-    </section>
+      <figcaption className="mt-3 text-center text-xs text-white/60">Illustrative preview with sample figures</figcaption>
+    </figure>
   );
 }
 
-/** Reference layout: brand panel with carousel on the left (≥1024px), form on the right. */
+/** Sign-in and password pages: brand panel on the left (≥1024px), form on the right. */
 export function AuthLayout({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-full bg-white">
-      <aside className="relative hidden w-1/2 flex-col overflow-hidden bg-auth-hero px-[10%] text-white lg:flex">
-        {/* Soft background shapes (original, no imagery) */}
-        <span aria-hidden className="pointer-events-none absolute -right-40 -top-24 h-[520px] w-[520px] rounded-full bg-white/[0.06]" />
-        <span aria-hidden className="pointer-events-none absolute -bottom-48 -left-32 h-[560px] w-[560px] rounded-full bg-white/[0.05]" />
-        <div className="relative flex items-center gap-3 pt-5">
-          <BrandMark size={32} className="bg-white text-primary" />
-          <span className="text-2xl font-semibold tracking-tight">{brand.name}</span>
+      <aside className="relative hidden w-[46%] max-w-[760px] flex-col overflow-hidden bg-auth-hero px-12 text-white lg:flex xl:px-16">
+        {/* Subtle geometry: a faint grid and two soft rings */}
+        <span aria-hidden className="pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.05)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.05)_1px,transparent_1px)] bg-[size:48px_48px]" />
+        <span aria-hidden className="pointer-events-none absolute -right-32 -top-32 h-[420px] w-[420px] rounded-full border border-white/10" />
+        <span aria-hidden className="pointer-events-none absolute -bottom-40 -left-24 h-[480px] w-[480px] rounded-full border border-white/10" />
+
+        <div className="relative pt-9">
+          <TrackoraLogo size={34} tone="dark" />
         </div>
-        <div className="relative flex min-h-0 flex-1 flex-col">
-          <Carousel />
+        <div className="relative flex flex-1 flex-col justify-center gap-10 py-10">
+          <div className="max-w-[460px]">
+            <h2 className="text-[34px] font-semibold leading-[1.15] tracking-[-0.02em]">Your field operations. In clear view.</h2>
+            <p className="mt-4 text-base leading-relaxed text-white/80">Manage your workforce, attendance, tasks, clients and field activities from one intelligent workspace.</p>
+          </div>
+          <ProductPreview />
         </div>
+        <p className="relative pb-8 text-xs text-white/60">© {new Date().getFullYear()} {brand.name}</p>
       </aside>
 
       <main className="flex min-h-full flex-1 flex-col px-6">
-        <div className="flex items-center gap-2 pt-5 lg:hidden">
-          <BrandMark size={28} />
-          <span className="text-lg font-semibold">{brand.name}</span>
+        <div className="pt-6 lg:hidden">
+          <TrackoraLogo size={30} />
         </div>
         <div className="flex flex-1 items-center justify-center py-10">
-          <div className="w-full max-w-[350px]">{children}</div>
+          <div className="w-full max-w-[380px]">{children}</div>
         </div>
-        <footer className="flex items-center justify-center gap-2 pb-6 text-xs text-ink-muted lg:justify-start lg:pl-[calc(50%-175px)]">
-          <Copyright className="h-4 w-4" aria-hidden /> {new Date().getFullYear()} {brand.name}. All rights reserved.
-        </footer>
+        <footer className="pb-6 text-center text-xs text-ink-muted lg:hidden">© {new Date().getFullYear()} {brand.name}</footer>
       </main>
     </div>
   );

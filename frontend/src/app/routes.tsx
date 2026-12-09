@@ -32,6 +32,7 @@ const SiteTypesSettingsPage = lazy(() => import('@/pages/settings/ListSettingsPa
 const ExpenseSettingsPage = lazy(() => import('@/pages/settings/ListSettingsPages').then((m) => ({ default: m.ExpenseSettingsPage })));
 const ApiTokensSettingsPage = lazy(() => import('@/pages/settings/ListSettingsPages').then((m) => ({ default: m.ApiTokensSettingsPage })));
 const AnnouncementsSettingsPage = lazy(() => import('@/pages/settings/AnnouncementsSettingsPage').then((m) => ({ default: m.AnnouncementsSettingsPage })));
+const SsoSettingsPage = lazy(() => import('@/pages/settings/SsoSettingsPage').then((m) => ({ default: m.SsoSettingsPage })));
 const LeavesHolidaysSettingsPage = lazy(() => import('@/pages/settings/LeavesHolidaysPage'));
 const TaskTemplatesSettingsPage = lazy(() => import('@/pages/settings/TaskTemplatesPages').then((m) => ({ default: m.TaskTemplatesSettingsPage })));
 const TaskTemplateBuilderPage = lazy(() => import('@/pages/settings/TaskTemplatesPages').then((m) => ({ default: m.TaskTemplateBuilderPage })));
@@ -123,6 +124,7 @@ const SCREENS: Record<string, () => ReactNode> = {
   '/settings/expense': () => <ExpenseSettingsPage />,
   '/settings/api-tokens': () => <ApiTokensSettingsPage />,
   '/settings/announcements': () => <AnnouncementsSettingsPage />,
+  '/settings/sso': () => <SsoSettingsPage />,
   '/settings/leaves-holidays': () => <LeavesHolidaysSettingsPage />,
   '/settings/tasks': () => <TaskTemplatesSettingsPage />,
   '/settings/attendance': () => <AttendanceRulesSettingsPage />,

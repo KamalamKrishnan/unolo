@@ -17,6 +17,8 @@ export default defineConfig({
       JWT_ACCESS_SECRET: 'test-secret-that-is-long-enough-for-hs256-signing',
       CORS_ORIGINS: 'http://localhost:5173',
       MAIL_TRANSPORT: 'log',
+      // Test-only key (32 zero bytes); production uses its own random SSO_ENCRYPTION_KEY.
+      SSO_ENCRYPTION_KEY: Buffer.alloc(32).toString('base64'),
       LOGIN_RATE_LIMIT: '1000',
       ENABLE_DEVICE_SIMULATOR: 'true',
     },

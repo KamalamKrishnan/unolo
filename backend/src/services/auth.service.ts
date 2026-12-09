@@ -138,6 +138,32 @@ export async function login(input: LoginInput, client: ClientInfo): Promise<{ se
 }
 
 /**
+ * Starts a session for a user whose identity an external provider has already verified (single sign-on).
+ * The user must belong to `companyId` (the workspace whose provider authenticated them) and be active.
+ * Returns a reason instead of throwing so the SSO callback can redirect with a friendly message.
+ */
+export async function startVerifiedSession(
+  email: string,
+  companyId: string,
+  client: ClientInfo,
+): Promise<{ ok: true; session: SessionDTO; tokens: IssuedTokens } | { ok: false; reason: 'no_account' | 'inactive' }> {
+  const user = await prisma.user.findUnique({ where: { emailNormalized: email.toLowerCase() }, include: userWithRelations });
+  // A user of another workspace is treated exactly like an unknown email: no cross-tenant sign-in.
+  if (!user || user.deletedAt || user.companyId !== companyId) {
+    await audit('login.sso_failed', { companyId, meta: { reason: 'no_account' } }, client);
+    return { ok: false, reason: 'no_account' };
+  }
+  if (!user.active || (user.lockedUntil && user.lockedUntil > new Date())) {
+    await audit('login.sso_failed', { userId: user.id, companyId, meta: { reason: 'inactive' } }, client);
+    return { ok: false, reason: 'inactive' };
+  }
+  const { row, tokens } = prepareTokens(user.id, user.companyId, randomUUID(), client);
+  await prisma.$transaction([prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } }), prisma.refreshToken.create({ data: row })]);
+  await audit('login.success', { userId: user.id, companyId: user.companyId, meta: { method: 'sso' } }, client);
+  return { ok: true, session: toSessionDTO(user), tokens };
+}
+
+/**
  * Rotates a refresh token. Presenting a token that was already rotated is treated as theft:
  * the whole token family is revoked and the user must sign in again.
  */

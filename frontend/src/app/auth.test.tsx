@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
@@ -61,21 +61,58 @@ describe('RequireAuth', () => {
   });
 });
 
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+const mockSsoStatus = (available: boolean) => vi.stubGlobal('fetch', vi.fn(async () => json({ available })));
+
 describe('LoginPage', () => {
-  it('validates before calling the API', async () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('uses an email field with the right label, placeholder and autocomplete', () => {
+    mockSsoStatus(false);
     wrap(<LoginPage />, null, '/signin');
-    await userEvent.click(screen.getByRole('button', { name: 'Login' }));
+    const email = screen.getByLabelText('Email address');
+    expect(email).toHaveAttribute('type', 'email');
+    expect(email).toHaveAttribute('placeholder', 'Enter your email address');
+    expect(email).toHaveAttribute('autocomplete', 'username');
+    expect(screen.getByLabelText('Password')).toHaveAttribute('autocomplete', 'current-password');
+    expect(screen.getByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
+  });
+
+  it('validates before calling the API', async () => {
+    mockSsoStatus(false);
+    wrap(<LoginPage />, null, '/signin');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(await screen.findByText('Email is required')).toBeInTheDocument();
     expect(screen.getByText('Password is required')).toBeInTheDocument();
-    await userEvent.type(screen.getByLabelText('Email'), 'not-an-email');
-    await userEvent.click(screen.getByRole('button', { name: 'Login' }));
+    await userEvent.type(screen.getByLabelText('Email address'), 'not-an-email');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(await screen.findByText('Enter a valid email address')).toBeInTheDocument();
   });
 
-  it('marks single sign-on as not configured', () => {
+  it('toggles password visibility', async () => {
+    mockSsoStatus(false);
     wrap(<LoginPage />, null, '/signin');
-    expect(screen.getByText(/Continue with Single Sign-On/).closest('[aria-disabled]')).toHaveAttribute('aria-disabled', 'true');
-    expect(screen.getByText('(not configured)')).toBeInTheDocument();
+    const pw = screen.getByLabelText('Password');
+    expect(pw).toHaveAttribute('type', 'password');
+    await userEvent.click(screen.getByRole('button', { name: /show password/i }));
+    expect(pw).toHaveAttribute('type', 'text');
+  });
+
+  it('hides single sign-on when no workspace has it, and offers it when one does', async () => {
+    mockSsoStatus(false);
+    const { unmount } = wrap(<LoginPage />, null, '/signin');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.queryByRole('button', { name: /single sign-on/i })).toBeNull();
+    unmount();
+    mockSsoStatus(true);
+    wrap(<LoginPage />, null, '/signin');
+    expect(await screen.findByRole('button', { name: 'Continue with Single Sign-On' })).toBeEnabled();
+  });
+
+  it('explains a failed single sign-on returned in the URL', () => {
+    mockSsoStatus(true);
+    wrap(<LoginPage />, null, '/signin?sso_error=no_account');
+    expect(screen.getByRole('alert')).toHaveTextContent('no active account');
   });
 });
 

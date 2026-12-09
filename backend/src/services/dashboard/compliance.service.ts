@@ -77,7 +77,7 @@ export async function compliance(auth: AuthContext, q: { days: number; filter: '
 }
 
 const MESSAGE = {
-  app: { title: 'Please check your app settings', lead: 'Your phone is stopping FieldOps from running in the background, so your work may not be recorded.' },
+  app: { title: 'Please check your app settings', lead: 'Your phone is stopping Trackora from running in the background, so your work may not be recorded.' },
   location: { title: 'Please check your location settings', lead: 'Your phone is not sharing location reliably, so your visits and travel may not be recorded.' },
 } as const;
 

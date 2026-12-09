@@ -13,8 +13,8 @@ COPY frontend/package.json frontend/
 RUN npm ci --ignore-scripts -w frontend -w @fieldops/shared
 COPY packages/shared packages/shared
 COPY frontend frontend
-ARG VITE_BRAND_NAME=FieldOps
-ARG VITE_BRAND_SHORT_NAME=FO
+ARG VITE_BRAND_NAME=Trackora
+ARG VITE_BRAND_SHORT_NAME=TR
 ARG VITE_MAP_PROVIDER=leaflet
 ARG VITE_MAP_TILE_URL=
 ARG VITE_MAP_ATTRIBUTION=

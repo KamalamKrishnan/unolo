@@ -61,3 +61,45 @@ describe('Sidebar permissions', () => {
     expect(screen.getByRole('link', { name: 'Custom Fields' })).toHaveAttribute('aria-current', 'page');
   });
 });
+
+describe('Sidebar shell', () => {
+  const renderWith = (collapsed: boolean, onToggle = () => {}) =>
+    render(
+      <MemoryRouter>
+        <StaticSessionProvider session={makeSession('ADMIN')}>
+          <TooltipProvider>
+            <Sidebar collapsed={collapsed} onToggleCollapsed={onToggle} />
+          </TooltipProvider>
+        </StaticSessionProvider>
+      </MemoryRouter>,
+    );
+
+  it('shows the Trackora brand, never the organization name', () => {
+    const session = makeSession('ADMIN');
+    renderWith(false);
+    const nav = screen.getByRole('complementary', { name: 'Main navigation' });
+    expect(within(nav).getByRole('link', { name: 'Trackora home' })).toHaveTextContent('Trackora');
+    expect(within(nav).queryByText(session.company.name)).toBeNull();
+    expect(within(nav).queryByText(session.company.name.toUpperCase())).toBeNull();
+  });
+
+  it.each([false, true])('has one collapse control, at the bottom (collapsed=%s)', async (collapsed) => {
+    let toggled = 0;
+    renderWith(collapsed, () => toggled++);
+    const nav = screen.getByRole('complementary', { name: 'Main navigation' });
+    const toggles = within(nav).getAllByRole('button', { name: /(collapse|expand) sidebar/i });
+    expect(toggles).toHaveLength(1);
+    expect(toggles[0]).toHaveAccessibleName(collapsed ? 'Expand sidebar' : 'Collapse sidebar');
+    // The control is in the last section of the sidebar, after the navigation.
+    const sections = Array.from(nav.children).filter((el) => el.tagName !== 'DIALOG');
+    expect(sections.at(-1)?.contains(toggles[0]!)).toBe(true);
+    expect(nav.querySelector('nav')?.contains(toggles[0]!)).toBe(false);
+    toggles[0]!.click();
+    expect(toggled).toBe(1);
+  });
+
+  it('keeps every navigation label reachable when collapsed', () => {
+    renderWith(true);
+    for (const label of ['Dashboard', 'Attendance', 'Reports', 'Settings']) expect(screen.getByRole('link', { name: label })).toBeInTheDocument();
+  });
+});

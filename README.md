@@ -1,6 +1,6 @@
-# FieldOps
+# Trackora
 
-Field-force management panel: attendance, live location, tasks, orders, expenses, leaves, clients and reports. "FieldOps" is a working name, set in `frontend/src/config/brand.ts`.
+Workforce and field operations management: attendance, live location, tasks, orders, expenses, leaves, clients and reports. The product name and colours come from `frontend/src/config/brand.ts` (or `VITE_BRAND_*` variables). Internal identifiers (the `@fieldops/shared` package, cookie and header names) keep their original names for compatibility.
 
 ## Status
 All modules, the second-pass features, visual refinement and production preparation are built; see [docs/IMPLEMENTATION_PROGRESS.md](docs/IMPLEMENTATION_PROGRESS.md). **The test suites written since Stage 3 have not been run yet** (owner's instruction); run `npm test` and `npm run e2e` before a production release. Production deployment, backup/restore and rollback: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).

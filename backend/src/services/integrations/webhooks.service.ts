@@ -299,7 +299,7 @@ export async function testWebhook(auth: AuthContext, id: string): Promise<Integr
       integration: w.name,
       entityName: 'webhook',
       entityId: w.id,
-      payload: payloadFor(eventId, "webhook.test", now, { webhook: { id: w.id, name: w.name }, message: "Test delivery from FieldOps." }) as Prisma.InputJsonValue,
+      payload: payloadFor(eventId, "webhook.test", now, { webhook: { id: w.id, name: w.name }, message: "Test delivery from Trackora." }) as Prisma.InputJsonValue,
       occurredAt: now,
       nextAttemptAt: now,
     },

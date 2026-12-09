@@ -11,7 +11,7 @@ import {
   CalendarClock,
   CalendarDays,
   CalendarRange,
-  CircleHelp,
+  ChartColumn,
   ClipboardCheck,
   ClipboardList,
   Clock,
@@ -25,8 +25,10 @@ import {
   Gauge,
   Info,
   KeyRound,
-  LayoutGrid,
+  LayoutDashboard,
   LayoutList,
+  LifeBuoy,
+  ListChecks,
   ListPlus,
   MapPin,
   MapPinned,
@@ -39,10 +41,13 @@ import {
   Receipt,
   Route,
   Settings,
-  ShieldCheck,
   Shapes,
+  ShieldCheck,
+  ShoppingCart,
+  Store,
   Target,
   Truck,
+  UserCheck,
   UserCog,
   UserRound,
   UsersRound,
@@ -78,7 +83,7 @@ export const MODULE_NAV: ModuleDef[] = [
   {
     key: 'dashboard',
     label: 'Dashboard',
-    icon: LayoutGrid,
+    icon: LayoutDashboard,
     matchPrefixes: ['/dashboard'],
     plannedStage: 'Stage 5 (Dashboard)',
     tabs: [
@@ -93,7 +98,7 @@ export const MODULE_NAV: ModuleDef[] = [
   {
     key: 'attendance',
     label: 'Attendance',
-    icon: CalendarDays,
+    icon: UserCheck,
     matchPrefixes: ['/attendance'],
     plannedStage: 'Stage 5 (Attendance)',
     tabs: [
@@ -108,7 +113,7 @@ export const MODULE_NAV: ModuleDef[] = [
   {
     key: 'leaves',
     label: 'Leaves',
-    icon: CalendarCheck,
+    icon: CalendarDays,
     matchPrefixes: ['/leaves'],
     plannedStage: 'Stage 5 (Leaves)',
     tabs: [
@@ -121,7 +126,7 @@ export const MODULE_NAV: ModuleDef[] = [
   {
     key: 'organization',
     label: 'Organization',
-    icon: UserRound,
+    icon: Building2,
     matchPrefixes: ['/organization'],
     plannedStage: 'Stage 5 (Organization)',
     tabs: [
@@ -136,7 +141,7 @@ export const MODULE_NAV: ModuleDef[] = [
   {
     key: 'tasks',
     label: 'Tasks',
-    icon: FileCheck2,
+    icon: ListChecks,
     matchPrefixes: ['/tasks'],
     plannedStage: 'Stage 5 (Tasks)',
     tabs: [
@@ -160,7 +165,7 @@ export const MODULE_NAV: ModuleDef[] = [
   {
     key: 'orders',
     label: 'Order',
-    icon: Truck,
+    icon: ShoppingCart,
     matchPrefixes: ['/orders'],
     plannedStage: 'Stage 5 (Orders)',
     tabs: [
@@ -173,7 +178,7 @@ export const MODULE_NAV: ModuleDef[] = [
   {
     key: 'expenses',
     label: 'Expenses',
-    icon: Wallet,
+    icon: Receipt,
     matchPrefixes: ['/expenses'],
     plannedStage: 'Stage 5 (Expenses)',
     tabs: [
@@ -184,7 +189,7 @@ export const MODULE_NAV: ModuleDef[] = [
   {
     key: 'clients',
     label: 'Clients & Sites',
-    icon: UsersRound,
+    icon: Store,
     matchPrefixes: ['/clients-sites'],
     plannedStage: 'Stage 5 (Clients & Sites)',
     tabs: [
@@ -196,7 +201,7 @@ export const MODULE_NAV: ModuleDef[] = [
   {
     key: 'reports',
     label: 'Reports',
-    icon: FileBarChart,
+    icon: ChartColumn,
     matchPrefixes: ['/reports'],
     plannedStage: 'Stage 5 (Reports)',
     tabs: [
@@ -232,6 +237,7 @@ export const SETTINGS_NAV: SettingsItem[] = [
   { label: 'Custom Fields', path: '/settings/custom-fields', icon: ListPlus, permission: 'settings:view' },
   { label: 'SMS', path: '/settings/sms', icon: MessageSquare, permission: 'settings:view', notConfigured: true },
   { label: 'API Access Tokens', path: '/settings/api-tokens', icon: KeyRound, permission: 'settings:view' },
+  { label: 'Single Sign-On', path: '/settings/sso', icon: ShieldCheck, permission: 'settings:view' },
   { label: 'Compliance', path: '/settings/compliance', icon: CreditCard, permission: 'settings:view' },
   { label: 'Integrations', path: '/settings/integrations', icon: Plug, permission: 'settings:view' },
   { label: 'Modules', path: '/settings/modules', icon: BarChart3, permission: 'settings:edit' },
@@ -239,7 +245,7 @@ export const SETTINGS_NAV: SettingsItem[] = [
 
 /** Secondary sidebar group. `assistant` slot is reserved for a future AI assistant entry. */
 export const SECONDARY_NAV = {
-  support: { label: 'Support', icon: CircleHelp },
+  support: { label: 'Support', icon: LifeBuoy },
   settings: { label: 'Settings', icon: Settings, path: '/settings', permission: 'settings:view' as Permission },
 };
 

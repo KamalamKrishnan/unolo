@@ -69,6 +69,7 @@ model Company {
   routes                 Route[]
   pjpRequests            PjpRequest[]
   announcements          Announcement[]
+  ssoConfig              CompanySsoConfig?
   tasks                  Task[]
   clients                Client[]
   sites                  Site[]
@@ -1699,4 +1700,32 @@ model AnnouncementDismissal {
   announcement Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
 
   @@id([announcementId, userId])
+}
+
+/// Settings → Single Sign-On: one OpenID Connect provider per workspace. Users whose email domain is in
+/// allowedDomains may sign in through it, but only into this company and only if they already have an active
+/// login here (no automatic account creation). The client secret is AES-256-GCM encrypted with SSO_ENCRYPTION_KEY.
+model CompanySsoConfig {
+  companyId       String   @id @db.Uuid
+  enabled         Boolean  @default(false)
+  /// OpenID Connect issuer URL (discovery at <issuer>/.well-known/openid-configuration)
+  issuer          String   @db.VarChar(255)
+  clientId        String   @db.VarChar(255)
+  /// iv.tag.ciphertext (base64url), never returned by the API
+  clientSecretEnc String   @db.Text
+  /// Lower-case email domains; each domain belongs to at most one company (unique index below)
+  allowedDomains  String[]
+  updatedById     String?  @db.Uuid
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+}
+
+/// One row per (domain, company) so a domain can never be claimed by two workspaces.
+model SsoDomain {
+  domain    String @id @db.VarChar(255)
+  companyId String @db.Uuid
+
+  @@index([companyId])
 }

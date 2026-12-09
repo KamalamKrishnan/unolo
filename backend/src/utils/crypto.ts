@@ -1,4 +1,4 @@
-import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual, type ScryptOptions } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, randomBytes, scrypt as scryptCb, timingSafeEqual, type ScryptOptions } from 'node:crypto';
 
 /** URL-safe random secret (256 bits) for refresh and reset tokens. */
 export const randomToken = () => randomBytes(32).toString('base64url');
@@ -43,3 +43,19 @@ export async function verifyPassword(password: string, stored: string): Promise<
 /** Compared against when the email is unknown, so response time doesn't reveal which emails exist. */
 let dummyHash: Promise<string> | undefined;
 export const getDummyHash = () => (dummyHash ??= hashPassword('timing-equaliser-not-a-real-password'));
+
+/** AES-256-GCM for small secrets at rest (e.g. OIDC client secrets). Output: iv.tag.ciphertext, base64url. */
+export function encryptSecret(plain: string, key: Buffer): string {
+  const iv = randomBytes(12);
+  const c = createCipheriv('aes-256-gcm', key, iv);
+  const data = Buffer.concat([c.update(plain, 'utf8'), c.final()]);
+  return [iv, c.getAuthTag(), data].map((b) => b.toString('base64url')).join('.');
+}
+
+export function decryptSecret(stored: string, key: Buffer): string {
+  const [iv, tag, data] = stored.split('.').map((p) => Buffer.from(p, 'base64url'));
+  if (!iv || !tag || !data) throw new Error('Malformed encrypted secret');
+  const d = createDecipheriv('aes-256-gcm', key, iv);
+  d.setAuthTag(tag);
+  return Buffer.concat([d.update(data), d.final()]).toString('utf8');
+}
