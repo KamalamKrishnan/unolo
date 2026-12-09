@@ -29,7 +29,7 @@ COPY package.json package-lock.json ./
 COPY packages/shared/package.json packages/shared/
 COPY backend/package.json backend/
 COPY frontend/package.json frontend/
-RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev --ignore-scripts -w backend -w @fieldops/shared
+RUN npm ci --omit=dev --ignore-scripts -w backend -w @fieldops/shared && npm cache clean --force
 # Compiled code, including the generated Prisma client (backend/dist/generated). At runtime only the
 # @prisma/client runtime, @prisma/adapter-pg and pg are needed (installed above). Scripts stay off: the
 # backend's postinstall (`prisma generate`) needs the CLI, which is a dev dependency.

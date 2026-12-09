@@ -24,7 +24,7 @@ server {
   server_tokens off;
 
   # Resolve the API name at request time, so a restarted API container (new IP) is picked up.
-  resolver ${NGINX_LOCAL_RESOLVERS} valid=10s ipv6=off;
+  resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;
 
   # The API accepts JSON bodies up to 3 MB (file uploads); stay slightly above it.
   client_max_body_size 4m;
